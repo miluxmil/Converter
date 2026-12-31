@@ -40,7 +40,13 @@ class Converter:
             utils=self.utils
         )
         self.advanced = AdvancedModule(self)
-        self.internet = InternetModule(self)
+        self.internet = InternetModule(
+            ui=self.ui,
+            config=self.config,
+            utils=self.utils,
+            conversion=self.conversion,
+            process_runner=self.process_runner
+        )
         self.notification = NotificationModule(ui=self.ui, config=self.config)
         
         # Verificar dependencias al iniciar
