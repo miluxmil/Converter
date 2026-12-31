@@ -157,6 +157,12 @@ class ConversionModule:
                 )
                 exists = os.path.isfile(output) and os.path.getsize(output) > 0
                 success = bool(success and exists)
+                if not success and os.path.isfile(output) and os.path.getsize(output) == 0:
+                    try:
+                        os.remove(output)
+                        self.utils.log(f"Salida vacía eliminada tras fallo: {output}", "warning")
+                    except OSError as exc:
+                        self.utils.log(f"No se pudo eliminar la salida vacía {output}: {exc}", "error")
                 self.RESULTS.append({
                     "input": source, "output": output, "success": success
                 })
