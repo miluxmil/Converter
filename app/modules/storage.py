@@ -129,7 +129,7 @@ class StorageModule:
         selected = [visible[idx][0] for idx in indices]
         if not selected:
             self.ctx.ui.console.print("[yellow]No se seleccionaron elementos visibles válidos.[/]"); return
-        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Archivos que se eliminarán", border_style="red"))
+        self.ctx.ui.console.print(Panel("\n".join(selected), title="Archivos que se eliminarán", border_style="red"))
         if self.ctx.ui.prompt("Confirmar eliminación (s/n)", default="n").lower() != 's':
             self.ctx.ui.console.print("[yellow]Eliminación cancelada.[/]"); return
         deleted = 0
@@ -147,9 +147,9 @@ class StorageModule:
         temp_dir = os.path.join(self.ctx.config.BASE_DIR, "tmp")
         if not os.path.isdir(temp_dir):
             self.ctx.ui.console.print("[yellow]Converter no tiene un directorio temporal propio que limpiar.[/]")
-            input("\\nENTER..."); return
+            input("\nENTER..."); return
         if self.ctx.ui.prompt(f"¿Limpiar únicamente {temp_dir}? (s/n)", default="n").lower() != 's':
-            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\nENTER..."); return
         freed = removed = errors = 0
         for name in os.listdir(temp_dir):
             item = os.path.join(temp_dir, name)
@@ -169,11 +169,11 @@ class StorageModule:
             except OSError as e:
                 errors += 1; self.ctx.ui.console.print(f"[red]No se pudo limpiar {item}: {e}[/]")
         self.ctx.ui.console.print(Panel(
-            f"[bold green]Limpieza del espacio temporal de Converter terminada.[/]\\n"
-            f"Elementos eliminados: {removed}\\nEspacio liberado: {freed/(1024*1024):.2f} MB\\nErrores: {errors}",
+            f"[bold green]Limpieza del espacio temporal de Converter terminada.[/]\n"
+            f"Elementos eliminados: {removed}\nEspacio liberado: {freed/(1024*1024):.2f} MB\nErrores: {errors}",
             border_style="green"))
         self.ctx.utils.notify(f"Limpieza de temporales propios: {freed/(1024*1024):.2f} MB liberados", "INFO")
-        input("\\nENTER...")
+        input("\nENTER...")
 
     def organize(self):
         path = self.ctx.ui.file_explorer()
@@ -260,7 +260,7 @@ class StorageModule:
         if os.path.exists(archive_path) or os.path.islink(archive_path):
             self.ctx.ui.console.print(f"[red]Ya existe {archive_path}. No se sobrescribió.[/]"); time.sleep(2); return
         selected = [files[i] for i in indices]
-        self.ctx.ui.console.print(Panel("\\n".join(selected), title=f"Contenido de {name}", border_style="cyan"))
+        self.ctx.ui.console.print(Panel("\n".join(selected), title=f"Contenido de {name}", border_style="cyan"))
         if self.ctx.ui.prompt("¿Crear este ZIP? (s/n)", default="n").lower() != 's':
             self.ctx.ui.console.print("[yellow]Compresión cancelada.[/]"); return
         try:
@@ -306,7 +306,7 @@ class StorageModule:
         selected = [visible[i] for i in indices]
         if not selected:
             self.ctx.ui.console.print("[yellow]No se seleccionaron carpetas visibles válidas.[/]"); return
-        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Carpetas que se eliminarán", border_style="red"))
+        self.ctx.ui.console.print(Panel("\n".join(selected), title="Carpetas que se eliminarán", border_style="red"))
         if self.ctx.ui.prompt("Confirmar eliminación (s/n)", default="n").lower() != 's':
             self.ctx.ui.console.print("[yellow]Eliminación cancelada.[/]"); return
         removed = 0
@@ -321,8 +321,8 @@ class StorageModule:
     def clean_junk(self):
         self.ctx.ui.logo()
         self.ctx.ui.console.print(Panel(
-            "[bold yellow]Análisis de archivos temporales y residuos[/]\\n"
-            "Se mostrarán los archivos encontrados antes de eliminar nada.\\n"
+            "[bold yellow]Análisis de archivos temporales y residuos[/]\n"
+            "Se mostrarán los archivos encontrados antes de eliminar nada.\n"
             "No se ejecutará pkg autoremove ni se eliminarán paquetes.",
             border_style="yellow"))
         search_path = os.path.expanduser("~")
@@ -335,7 +335,7 @@ class StorageModule:
                 if os.path.islink(fp) or not os.path.isfile(fp): continue
                 if filename.endswith(patterns): junk.append(fp)
         if not junk:
-            self.ctx.ui.console.print("[green]No se encontraron archivos candidatos.[/]"); input("\\nENTER..."); return
+            self.ctx.ui.console.print("[green]No se encontraron archivos candidatos.[/]"); input("\nENTER..."); return
         junk.sort()
         visible = junk[:50]
         table = Table(title=f"Archivos candidatos (mostrando {len(visible)} de {len(junk)})", border_style="yellow")
@@ -344,14 +344,14 @@ class StorageModule:
         self.ctx.ui.console.print(table)
         selection = self.ctx.ui.prompt("Selecciona archivos para eliminar (n para cancelar)").lower()
         if selection == 'n' or not selection:
-            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\nENTER..."); return
         indices = self.ctx.utils.parse_selection(selection, len(visible))
         selected = [visible[i] for i in indices]
         if not selected:
-            self.ctx.ui.console.print("[yellow]No se seleccionaron archivos visibles válidos.[/]"); input("\\nENTER..."); return
-        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Archivos seleccionados para eliminar", border_style="red"))
+            self.ctx.ui.console.print("[yellow]No se seleccionaron archivos visibles válidos.[/]"); input("\nENTER..."); return
+        self.ctx.ui.console.print(Panel("\n".join(selected), title="Archivos seleccionados para eliminar", border_style="red"))
         if self.ctx.ui.prompt("Confirmar eliminación de estos archivos (s/n)", default="n").lower() != 's':
-            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\nENTER..."); return
         removed = errors = 0
         for filename in selected:
             try:
@@ -360,5 +360,5 @@ class StorageModule:
             except OSError as e:
                 errors += 1; self.ctx.ui.console.print(f"[red]No se pudo eliminar {filename}: {e}[/]")
         self.ctx.ui.console.print(f"[green]Eliminados: {removed}; errores: {errors}.[/]")
-        input("\\nENTER...")
+        input("\nENTER...")
 
