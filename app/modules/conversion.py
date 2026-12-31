@@ -201,8 +201,29 @@ class ConversionModule:
                         self.utils.notify(f"Formato de vídeo no compatible: {self.EXIT}", "ERROR")
                         continue
                     command += profile
-                elif self.MODE == "- Extraer Audio -":
-                    command += ["-vn", "-c:a", "libmp3lame"]
+                elif self.MODE in ("- Audio -", "- Extraer Audio -"):
+                    # Perfiles explícitos para evitar que FFmpeg elija un códec
+                    # incompatible con el contenedor de salida.
+                    audio_profiles = {
+                        "mp3": ["-c:a", "libmp3lame", "-q:a", "2"],
+                        "wav": ["-c:a", "pcm_s16le"],
+                        "ogg": ["-c:a", "libvorbis", "-q:a", "5"],
+                        "flac": ["-c:a", "flac"],
+                        "m4a": ["-c:a", "aac", "-b:a", "192k"],
+                        "aac": ["-c:a", "aac", "-b:a", "192k"],
+                        "opus": ["-c:a", "libopus", "-b:a", "128k"],
+                        "wma": ["-c:a", "wmav2", "-b:a", "192k"],
+                        "aiff": ["-c:a", "pcm_s16be"],
+                    }
+                    profile = audio_profiles.get(self.EXIT)
+                    if not profile:
+                        self.utils.log(f"Formato de audio sin perfil de codificación: {self.EXIT}", "error")
+                        self.RESULTS.append({"input": source, "output": output, "success": False})
+                        self.utils.notify(f"Formato de audio no compatible: {self.EXIT}", "ERROR")
+                        continue
+                    if self.MODE == "- Extraer Audio -":
+                        command.append("-vn")
+                    command += profile
                 command.append(output)
 
                 success = self.utils.execute_with_progress(
