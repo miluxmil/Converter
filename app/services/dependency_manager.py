@@ -3,6 +3,7 @@
 """Detección e instalación explícita de dependencias del sistema."""
 import importlib.util
 import shutil
+import subprocess
 
 
 class DependencyManager:
@@ -56,6 +57,6 @@ class DependencyManager:
             try:
                 result = self.runner.run(command, check=False)
                 results.append(result.returncode == 0)
-            except (OSError, Exception):
+            except (OSError, subprocess.SubprocessError):
                 results.append(False)
         return all(results)
