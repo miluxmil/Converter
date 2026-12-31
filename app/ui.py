@@ -19,8 +19,8 @@ class BackException(Exception): pass
 
 class UI:
     """Clase para la interfaz visual enriquecida con Rich corregida."""
-    def __init__(self, core):
-        self.ctx = core
+    def __init__(self, config):
+        self.config = config
         self.console = Console()
         # Mantenemos COLORS para compatibilidad, pero Rich prefiere [color]Texto[/]
         self.COLORS = {
@@ -82,7 +82,7 @@ class UI:
         self.console.print(art)
 
     def file_explorer(self, start_path=None):
-        current = start_path or self.ctx.config.get("last_path") or os.path.expanduser("~")
+        current = start_path or self.config.get("last_path") or os.path.expanduser("~")
         if os.path.isfile(current):
             current = os.path.dirname(current)
         if not os.path.isdir(current):
@@ -110,7 +110,7 @@ class UI:
                 
                 ans = self.prompt()
                 if ans == 's': 
-                    self.ctx.config.set("last_path", current)
+                    self.config.set("last_path", current)
                     return current
                 if ans == '..': 
                     current = os.path.dirname(current)
