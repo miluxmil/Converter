@@ -278,8 +278,25 @@ class ConversionModule:
             if opt == '1':
                 new = self.ui.prompt("Nuevo nombre")
                 if new:
-                    new_p = os.path.join(os.path.dirname(file_path), new + os.path.splitext(file_path)[1])
-                    os.rename(file_path, new_p); file_path = new_p
+                    new_p = os.path.join(
+                        os.path.dirname(file_path),
+                        new + os.path.splitext(file_path)[1]
+                    )
+                    if os.path.lexists(new_p):
+                        self.ui.console.print(
+                            "[bold red]Ya existe un archivo con ese nombre. "
+                            "No se modificó ningún archivo.[/]"
+                        )
+                        time.sleep(2)
+                        continue
+                    try:
+                        os.rename(file_path, new_p)
+                        file_path = new_p
+                    except OSError as exc:
+                        self.ui.console.print(
+                            f"[bold red]No se pudo renombrar el archivo: {exc}[/]"
+                        )
+                        time.sleep(2)
             elif opt == '2': self.edit_metadata(file_path)
             elif opt == '3': self.trim_file(file_path)
             if is_video:
@@ -402,11 +419,56 @@ class ConversionModule:
                 for f in selected: os.remove(os.path.join(self.RUTA, f))
         else:
             dest = self.ui.prompt("Destino")
-            if os.path.exists(dest):
+            if os.path.isdir(dest):
+                same_directory = (
+                    os.path.realpath(dest) == os.path.realpath(self.RUTA)
+                )
+                if mode == 'm' and same_directory:
+                    self.ui.console.print(
+                        "[yellow]El destino es la misma carpeta de origen. "
+                        "No se movieron archivos.[/]"
+                    )
+                    time.sleep(2)
+                    return
+
+                completed = 0
+                failed = 0
                 for f in selected:
                     src = os.path.join(self.RUTA, f)
-                    if mode == 'c': shutil.copy(src, dest)
-                    else: shutil.move(src, dest)
+                    target = self._unique_output_path(
+                        os.path.join(dest, f)
+                    )
+                    try:
+                        if mode == 'c':
+                            shutil.copy(src, target)
+                        else:
+                            shutil.move(src, target)
+                        completed += 1
+                    except OSError as exc:
+                        failed += 1
+                        self.utils.log(
+                            f"No se pudo {'copiar' if mode == 'c' else 'mover'} "
+                            f"{src} a {target}: {exc}",
+                            "error"
+                        )
+
+                action = "copiados" if mode == 'c' else "movidos"
+                self.ui.console.print(
+                    f"[green]Archivos {action}: {completed}[/] | "
+                    f"[red]Fallidos: {failed}[/]"
+                )
+                if completed:
+                    self.ui.console.print(
+                        "[dim]Los nombres duplicados se conservaron usando "
+                        "un nombre alternativo.[/]"
+                    )
+                time.sleep(2)
+            else:
+                self.ui.console.print(
+                    "[bold red]La carpeta de destino no existe o no es válida. "
+                    "No se modificaron archivos.[/]"
+                )
+                time.sleep(2)
 
     def add_to_history(self, files, output_fmt):
         h = []
