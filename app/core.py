@@ -140,83 +140,27 @@ class Converter:
         input("\nPresiona ENTER para continuar...")
 
     def update(self):
-        """Verifica y aplica actualizaciones del paquete .deb desde GitHub."""
+        """Informa que las actualizaciones automáticas están deshabilitadas por seguridad."""
         self.ui.logo()
-        self.ui.console.print("[bold green]Buscando actualizaciones...[/]")
-        time.sleep(1)
+        self.ui.console.print(Panel(
+            "[bold yellow]Actualizador automático temporalmente deshabilitado.[/]
 
-        # Crear archivo de versión local si no existe
-        if not os.path.exists(self.config.CAV_FILE):
-            with open(self.config.CAV_FILE, 'w') as f:
-                f.write("1.1.0")
+"
+            "El mecanismo anterior descargaba un paquete desde un repositorio distinto "
+            "y lo instalaba sin verificar su integridad o procedencia.
 
-        try:
-            # Descargar información de versión remota
-            subprocess.run(["curl", "-s", "-o", self.config.CCV_FILE, "https://raw.githubusercontent.com/miluxmil/milux/master/CCV"], check=True)
-            
-            with open(self.config.CCV_FILE, 'r') as f: 
-                remote_version = f.read().strip()
-            with open(self.config.CAV_FILE, 'r') as f: 
-                local_version = f.read().strip()
-
-            if remote_version == local_version:
-                self.ui.logo()
-                self.ui.console.print(f"[bold green]Tienes la última versión (v{local_version})[/]")
-                time.sleep(2)
-                return
-
-            self.ui.logo()
-            self.ui.console.print("[bold green]¡Nueva versión disponible![/]")
-            self.ui.console.print(f"[bold yellow]Tu versión: v{local_version}[/]")
-            self.ui.console.print(f"[bold yellow]Versión remota: v{remote_version}[/]")
-            self.ui.console.print("[bold cyan]Descargando paquete de actualización (.deb)...[/]")
-
-            # Descargar CHANGELOG
-            subprocess.run(["curl", "-s", "-o", self.config.CHANGELOG_FILE, "https://raw.githubusercontent.com/miluxmil/milux/master/CHANGELOG"], check=True)
-            
-            # Ruta temporal para el paquete .deb
-            deb_path = os.path.join(self.config.BASE_DIR, "converter_update.deb")
-            
-            # Descargar el paquete .deb
-            # Nota: Asegúrate de que la URL apunte al archivo .deb correcto en el repo
-            subprocess.run(["curl", "-L", "-s", "-o", deb_path, "https://raw.githubusercontent.com/miluxmil/milux/master/converter.deb"], check=True) 
-
-            if not os.path.exists(deb_path) or os.path.getsize(deb_path) == 0:
-                self.ui.console.print("[bold red]Error: No se pudo descargar el paquete .deb.[/]")
-                time.sleep(2)
-                return
-
-            # Instalar el paquete usando dpkg
-            self.ui.console.print("[bold yellow]Instalando actualización...[/]")
-            # En Termux dpkg no suele requerir sudo, pero usamos check=True para validar éxito
-            subprocess.run(["dpkg", "-i", deb_path], check=True)
-            
-            # Limpiar el paquete descargado
-            if os.path.exists(deb_path):
-                os.remove(deb_path)
-            
-            # Actualizar la versión local
-            with open(self.config.CAV_FILE, 'w') as f:
-                f.write(remote_version)
-
-            # Mostrar changelog
-            self._show_changelog(remote_version)
-            
-            # Reiniciar
-            self.ui.logo()
-            self.ui.console.print("[bold green]¡Actualización completada con éxito![/]")
-            self.ui.console.print(f"[bold yellow]Reiniciando CONVERTER v{remote_version}[/]")
-            time.sleep(3)
-            
-            # Reiniciar el script (el binario /usr/bin/converter ahora apuntará al nuevo código)
-            os.execv(sys.executable, [sys.executable] + sys.argv)
-
-        except subprocess.CalledProcessError as e:
-            self.ui.console.print(Panel(f"[bold red]Error durante la instalación:[/] {e}\nEs posible que necesites permisos de root o corregir dependencias.", title="ERROR DE UPDATE", border_style="red"))
-            time.sleep(4)
-        except Exception as e: 
-            self.ui.console.print(f"[bold red]Error inesperado durante la actualización: {e}[/]")
-            time.sleep(2)
+"
+            "Para proteger tu instalación, Converter no descargará ni instalará "
+            "paquetes hasta contar con un sistema de publicación y verificación seguro.",
+            title="ACTUALIZACIÓN NO DISPONIBLE",
+            border_style="yellow"
+        ))
+        self.ui.console.print(
+            "
+[dim]Actualiza manualmente desde el repositorio y la rama "
+            "que utilizaste para instalar Converter.[/]"
+        )
+        input("\nPresiona ENTER para continuar...")
 
     def _show_changelog(self, version):
         """Muestra el archivo de cambios tras actualizar."""
