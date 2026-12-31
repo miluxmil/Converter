@@ -113,7 +113,7 @@ class Converter:
                 
                 if opt == '1': self.conversion.start("- Audio -", ("mp3", "wav", "ogg"))
                 elif opt == '2': self.conversion.start("- Imagen -", ("jpg", "png", "webp"))
-                elif opt == '3': self.conversion.start("- Video -", ("mp4", "mkv", "avi"))
+                elif opt == '3': self.conversion.start("- Video -", ("mp4", "mkv", "avi", "mov", "m4v", "mpg", "ts"))
                 elif opt == '4': self.conversion.start("- Extraer Audio -", ("mp3", "wav", "ogg"))
                 elif opt == '5': self.storage.menu()
                 elif opt == '6': self.advanced.menu()
