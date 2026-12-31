@@ -132,11 +132,31 @@ class AdvancedModule:
         
         cmd = ["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"]
         try:
-            res = self.process_runner.run(cmd, capture_output=True, text=True)
-            if res.stderr:
-                self.ui.console.print(Panel(res.stderr, title="Errores Detectados", border_style="red"))
+            res = self.process_runner.run(
+                cmd, capture_output=True, text=True, check=False
+            )
+            diagnostics = (res.stderr or "").strip()
+
+            if res.returncode == 0:
+                self.ui.console.print(
+                    "[bold green]✓ FFmpeg pudo decodificar el archivo sin errores fatales.[/]"
+                )
+                if diagnostics:
+                    self.ui.console.print(Panel(
+                        diagnostics,
+                        title="Advertencias y diagnósticos",
+                        border_style="yellow"
+                    ))
             else:
-                self.ui.console.print("[bold green]✓ El archivo parece estar íntegro.[/]")
+                self.ui.console.print(
+                    f"[bold red]✗ La verificación falló (código {res.returncode}).[/]"
+                )
+                if diagnostics:
+                    self.ui.console.print(Panel(
+                        diagnostics,
+                        title="Errores Detectados",
+                        border_style="red"
+                    ))
         except Exception as e:
             self.ui.console.print(f"[bold red]Error:[/] {e}")
         input("\nENTER...")
