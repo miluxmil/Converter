@@ -63,37 +63,57 @@ class Converter:
     def check_dependencies(self):
         deps = ["ffmpeg", "mogrify", "curl", "yt-dlp", "ffprobe", "python:rich"]
         missing = self.dependencies.missing(deps)
-        
-        if missing:
-            self.ui.logo()
-            self.ui.console.print(Panel(
-                f"[bold red]Faltan dependencias críticas:[/] {', '.join(missing)}\n"
-                "[bold yellow]Iniciando instalación automática...[/]",
-                title="SISTEMA DE DEPENDENCIAS", border_style="red"
-            ))
-            time.sleep(2)
-            
-            # Intentar instalación automática
-            if self.dependencies.install_missing(missing):
-                # Volver a verificar después de instalar
-                still_missing = self.dependencies.missing(deps)
-                if not still_missing:
-                    self.ui.console.print("[bold green]✓ Todas las dependencias han sido instaladas con éxito.[/]")
-                    self.utils.notify("Todas las dependencias están listas.", "SUCCESS")
-                else:
-                    self.ui.console.print(Panel(
-                        f"[bold red]Error:[/] No se pudieron instalar: {', '.join(still_missing)}\n"
-                        "Por favor, instálalas manualmente para usar el programa.",
-                        title="FALLO DE INSTALACIÓN", border_style="red"
-                    ))
-                    self.utils.notify(f"Fallo en instalación de dependencias: {', '.join(still_missing)}", "ERROR")
-                    time.sleep(4)
+
+        if not missing:
+            return
+
+        self.ui.logo()
+        self.ui.console.print(Panel(
+            f"[bold red]Faltan dependencias:[/] {', '.join(missing)}\n\n"
+            "Converter puede intentar instalarlas usando el gestor de paquetes "
+            "detectado en este sistema.",
+            title="DEPENDENCIAS DEL SISTEMA",
+            border_style="yellow"
+        ))
+
+        if self.ui.prompt(
+            "¿Deseas intentar la instalación ahora? (s/n)",
+            default="n"
+        ).lower() != "s":
+            self.ui.console.print(
+                "[yellow]Instalación omitida. Puedes instalar las dependencias "
+                "manualmente y volver a iniciar Converter.[/]"
+            )
+            time.sleep(3)
+            return
+
+        if self.dependencies.install_missing(missing):
+            still_missing = self.dependencies.missing(deps)
+            if not still_missing:
+                self.ui.console.print(
+                    "[bold green]✓ Todas las dependencias están instaladas.[/]"
+                )
+                self.utils.notify(
+                    "Todas las dependencias están listas.", "SUCCESS"
+                )
             else:
-                self.ui.console.print("[bold red]No se pudo determinar un gestor de paquetes compatible.[/]")
-                time.sleep(3)
-        
-        # Verificar librerías de Python (rich) - Aunque ya estamos corriendo con ella
-        # Podríamos añadir más si el proyecto crece.
+                self.ui.console.print(Panel(
+                    f"[bold red]No se pudieron instalar:[/] {', '.join(still_missing)}\n"
+                    "Instálalas manualmente para usar todas las funciones.",
+                    title="INSTALACIÓN INCOMPLETA",
+                    border_style="red"
+                ))
+                self.utils.notify(
+                    f"Fallo en instalación de dependencias: {', '.join(still_missing)}",
+                    "ERROR"
+                )
+                time.sleep(4)
+        else:
+            self.ui.console.print(
+                "[bold red]Una o más instalaciones fallaron. "
+                "Revisa converter.log y las dependencias pendientes.[/]"
+            )
+            time.sleep(4)
 
     def main_menu(self):
         while True:
