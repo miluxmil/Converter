@@ -162,6 +162,19 @@ class ConversionModule:
             counter += 1
         return candidate
 
+    def _unique_copy_path(self, path):
+        """Devuelve un nombre libre identificado como copia, sin sobrescribir."""
+        if not os.path.lexists(path):
+            return path
+        folder, filename = os.path.split(path)
+        stem, extension = os.path.splitext(filename)
+        candidate = os.path.join(folder, f"{stem}_copy{extension}")
+        counter = 2
+        while os.path.lexists(candidate):
+            candidate = os.path.join(folder, f"{stem}_copy_{counter}{extension}")
+            counter += 1
+        return candidate
+
     def process_batch(self):
         self.ui.logo()
         self.RESULTS = []
@@ -435,8 +448,11 @@ class ConversionModule:
                 failed = 0
                 for f in selected:
                     src = os.path.join(self.RUTA, f)
-                    target = self._unique_output_path(
-                        os.path.join(dest, f)
+                    target_path = os.path.join(dest, f)
+                    target = (
+                        self._unique_copy_path(target_path)
+                        if mode == 'c'
+                        else self._unique_output_path(target_path)
                     )
                     try:
                         if mode == 'c':
