@@ -105,6 +105,7 @@ class AdvancedModule:
                     "function fish_prompt; set_color -o green; echo -n 'Console Converter >> '; set_color normal; end; "
                     "function fish_right_prompt; end; "
                     "function fish_mode_prompt; end; "
+                    "function fish_title; end; "
                     "set -g fish_greeting ''"
                 )
                 self.process_runner.run([shell, "-C", prompt_cmds], env=env)
