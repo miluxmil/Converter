@@ -69,45 +69,45 @@ class InternetModule:
                 self.ctx.ui.logo()
                 self.ctx.ui.console.print(f"[bold yellow]Descargando en:[/] [bold cyan]{dest}[/]")
                 
-                # Ejecutar con salida visible para que el usuario vea el progreso de yt-dlp
+                # yt-dlp imprime la ruta exacta del archivo final; el progreso permanece en stderr.
                 try:
-                    subprocess.run(cmd + [url], check=True)
-                    
-                    self.ctx.ui.console.print(Panel(f"[bold green]¡Descarga completada exitosamente![/]\n[bold white]Ruta:[/] {dest}", border_style="green"))
-                    
-                    # Preguntar si desea convertir
+                    result = subprocess.run(
+                        cmd + ["--print", "after_move:filepath", url],
+                        check=True, stdout=subprocess.PIPE, text=True
+                    )
+                    output_lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+                    downloaded_path = output_lines[-1] if output_lines else ""
+                    if not downloaded_path or not os.path.isfile(downloaded_path):
+                        raise RuntimeError("yt-dlp terminó, pero no se pudo verificar el archivo descargado.")
+
+                    downloaded_file = os.path.basename(downloaded_path)
+                    self.ctx.ui.console.print(Panel(
+                        f"[bold green]¡Descarga completada exitosamente![/]\n"
+                        f"[bold white]Archivo:[/] {downloaded_file}\n[bold white]Ruta:[/] {downloaded_path}",
+                        border_style="green"
+                    ))
+
                     if self.ctx.ui.prompt("¿Deseas convertir el archivo descargado ahora? (s/n)", default="n").lower() == 's':
-                        # Buscamos el archivo más reciente en la carpeta de descargas
-                        files = sorted(
-                            [f for f in os.listdir(dest) if os.path.isfile(os.path.join(dest, f))],
-                            key=lambda x: os.path.getmtime(os.path.join(dest, x)),
-                            reverse=True
-                        )
-                        
-                        if files:
-                            downloaded_file = files[0]
-                            self.ctx.ui.console.print(f"[bold yellow]Redirigiendo a conversión:[/] {downloaded_file}")
-                            time.sleep(1)
-                            
-                            # Configurar metadatos del módulo de conversión para evitar AttributeError
-                            ext = downloaded_file.split('.')[-1].lower()
-                            if ext in ['mp4', 'mkv', 'avi', 'mov', 'webm', 'flv']:
-                                self.ctx.conversion.MODE = "- Video -"
-                                self.ctx.conversion.FR1, self.ctx.conversion.FR2, self.ctx.conversion.FR3 = ("mp4", "mkv", "avi")
-                            else:
-                                self.ctx.conversion.MODE = "- Audio -"
-                                self.ctx.conversion.FR1, self.ctx.conversion.FR2, self.ctx.conversion.FR3 = ("mp3", "wav", "ogg")
-                            
-                            # Preparamos el módulo de conversión
-                            self.ctx.conversion.RUTA = dest
-                            self.ctx.conversion.FILES = [downloaded_file]
-                            self.ctx.conversion.PROFILE_SELECTED = False
-                            
-                            self.ctx.conversion.check_files()
-                            return # Salimos del bucle de internet tras la conversión
-                    
-                except subprocess.CalledProcessError:
-                    self.ctx.ui.console.print(Panel("[bold red]Error durante la descarga.[/]\nVerifica la URL o tu conexión a internet.", border_style="red"))
+                        self.ctx.ui.console.print(f"[bold yellow]Redirigiendo a conversión:[/] {downloaded_file}")
+                        time.sleep(1)
+                        ext = os.path.splitext(downloaded_file)[1].lower().lstrip('.')
+                        if ext in ['mp4', 'mkv', 'avi', 'mov', 'webm', 'flv']:
+                            self.ctx.conversion.MODE = "- Video -"
+                            self.ctx.conversion.FR1, self.ctx.conversion.FR2, self.ctx.conversion.FR3 = ("mp4", "mkv", "avi")
+                        else:
+                            self.ctx.conversion.MODE = "- Audio -"
+                            self.ctx.conversion.FR1, self.ctx.conversion.FR2, self.ctx.conversion.FR3 = ("mp3", "wav", "ogg")
+                        self.ctx.conversion.RUTA = os.path.dirname(downloaded_path)
+                        self.ctx.conversion.FILES = [downloaded_file]
+                        self.ctx.conversion.PROFILE_SELECTED = False
+                        self.ctx.conversion.check_files()
+                        return
+                except (subprocess.CalledProcessError, FileNotFoundError, RuntimeError) as exc:
+                    self.ctx.utils.log(f"Error de descarga: {exc}", "error")
+                    self.ctx.ui.console.print(Panel(
+                        f"[bold red]No se pudo completar/verificar la descarga.[/]\n{exc}",
+                        border_style="red"
+                    ))
             except BackException: return
 
     def change_download_path(self):
