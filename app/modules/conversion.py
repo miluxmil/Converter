@@ -65,6 +65,23 @@ class ConversionModule:
         self.ui.console.print(Panel(table, title="[bold yellow]COMANDOS[/]", border_style="blue", expand=False))
 
     def continue_conversion(self):
+        # El explorador puede devolver un archivo individual o una carpeta.
+        # En caso de archivo, convertirlo en una selección inicial y trabajar
+        # desde su carpeta contenedora.
+        if os.path.isfile(self.RUTA):
+            selected_file = os.path.basename(self.RUTA)
+            self.RUTA = os.path.dirname(os.path.abspath(self.RUTA))
+            self.FILES = [selected_file]
+            self.check_files()
+            return
+
+        if not os.path.isdir(self.RUTA):
+            self.ui.console.print(
+                f"[bold red]La ruta seleccionada no es una carpeta válida: {self.RUTA}[/]"
+            )
+            time.sleep(2)
+            return
+
         while True:
             try:
                 self.ui.logo()
