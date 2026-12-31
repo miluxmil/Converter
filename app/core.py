@@ -111,10 +111,10 @@ class Converter:
                 
                 opt = self.ui.prompt("Selecciona una opción").lower()
                 
-                if opt == '1': self.conversion.start("- Audio -", ("mp3", "wav", "ogg"))
+                if opt == '1': self.conversion.start("- Audio -", ("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "wma", "aiff"))
                 elif opt == '2': self.conversion.start("- Imagen -", ("jpg", "png", "webp"))
                 elif opt == '3': self.conversion.start("- Video -", ("mp4", "mkv", "avi", "mov", "m4v", "mpg", "ts"))
-                elif opt == '4': self.conversion.start("- Extraer Audio -", ("mp3", "wav", "ogg"))
+                elif opt == '4': self.conversion.start("- Extraer Audio -", ("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "wma", "aiff"))
                 elif opt == '5': self.storage.menu()
                 elif opt == '6': self.advanced.menu()
                 elif opt == '7': self.internet.download()
