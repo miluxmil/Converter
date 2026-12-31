@@ -143,21 +143,16 @@ class Converter:
         """Informa que las actualizaciones automáticas están deshabilitadas por seguridad."""
         self.ui.logo()
         self.ui.console.print(Panel(
-            "[bold yellow]Actualizador automático temporalmente deshabilitado.[/]
-
-"
+            "[bold yellow]Actualizador automático temporalmente deshabilitado.[/]\n\n"
             "El mecanismo anterior descargaba un paquete desde un repositorio distinto "
-            "y lo instalaba sin verificar su integridad o procedencia.
-
-"
+            "y lo instalaba sin verificar su integridad o procedencia.\n\n"
             "Para proteger tu instalación, Converter no descargará ni instalará "
             "paquetes hasta contar con un sistema de publicación y verificación seguro.",
             title="ACTUALIZACIÓN NO DISPONIBLE",
             border_style="yellow"
         ))
         self.ui.console.print(
-            "
-[dim]Actualiza manualmente desde el repositorio y la rama "
+            "\n[dim]Actualiza manualmente desde el repositorio y la rama "
             "que utilizaste para instalar Converter.[/]"
         )
         input("\nPresiona ENTER para continuar...")
