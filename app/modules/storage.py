@@ -102,98 +102,108 @@ class StorageModule:
         path = self.ctx.ui.file_explorer()
         if not path: return
         if os.path.isfile(path): path = os.path.dirname(path)
-        
         limit_mb = self.ctx.ui.prompt("Mínimo (MB) [50]", default="50")
-        try: limit = int(limit_mb) * 1024 * 1024
+        try: limit = max(0, int(limit_mb)) * 1024 * 1024
         except: limit = 50 * 1024 * 1024
-        
         large = []
         self.ctx.ui.console.print(f"[bold yellow]Buscando archivos > {limit_mb}MB...[/]")
-        
-        for dp, _, filenames in os.walk(path):
-            for f in filenames:
-                fp = os.path.join(dp, f)
+        for dp, _, filenames in os.walk(path, followlinks=False):
+            for filename in filenames:
+                fp = os.path.join(dp, filename)
                 try:
-                    if not os.path.islink(fp) and os.path.getsize(fp) > limit:
+                    if not os.path.islink(fp) and os.path.isfile(fp) and os.path.getsize(fp) > limit:
                         large.append((fp, os.path.getsize(fp)))
-                except: continue
-        
+                except OSError: continue
         if not large:
             self.ctx.ui.console.print("[bold green]No se encontraron archivos grandes.[/]")
             time.sleep(2); return
-
-        table = Table(title="Archivos Grandes", border_style="red")
-        table.add_column("N°", style="dim"); table.add_column("Ruta"); table.add_column("Tamaño", style="bold yellow")
-        
         large.sort(key=lambda x: x[1], reverse=True)
-        for i, (fp, size) in enumerate(large[:20], 1):
-            table.add_row(str(i), fp, f"{size/(1024*1024):.2f} MB")
-            
+        visible = large[:20]
+        table = Table(title=f"Archivos Grandes (mostrando {len(visible)} de {len(large)})", border_style="red")
+        table.add_column("N°", style="dim"); table.add_column("Ruta"); table.add_column("Tamaño", style="bold yellow")
+        for i, (fp, size) in enumerate(visible, 1): table.add_row(str(i), fp, f"{size/(1024*1024):.2f} MB")
         self.ctx.ui.console.print(table)
-        
-        opt = self.ctx.ui.prompt("¿Borrar alguno? (N° separado por espacio o 'n')").lower()
-        if opt != 'n' and opt:
-            indices = self.ctx.utils.parse_selection(opt, len(large))
-            for idx in indices:
-                try: 
-                    os.remove(large[idx][0])
-                    self.ctx.ui.console.print(f"[bold red]Eliminado:[/] {os.path.basename(large[idx][0])}")
-                except: pass
-            time.sleep(2)
+        opt = self.ctx.ui.prompt("¿Borrar alguno? (N° de la lista o 'n')").lower()
+        if opt == 'n' or not opt: return
+        indices = self.ctx.utils.parse_selection(opt, len(visible))
+        selected = [visible[idx][0] for idx in indices]
+        if not selected:
+            self.ctx.ui.console.print("[yellow]No se seleccionaron elementos visibles válidos.[/]"); return
+        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Archivos que se eliminarán", border_style="red"))
+        if self.ctx.ui.prompt("Confirmar eliminación (s/n)", default="n").lower() != 's':
+            self.ctx.ui.console.print("[yellow]Eliminación cancelada.[/]"); return
+        deleted = 0
+        for fp in selected:
+            try:
+                if os.path.isfile(fp) and not os.path.islink(fp):
+                    os.remove(fp); deleted += 1
+            except OSError as e: self.ctx.ui.console.print(f"[red]No se pudo eliminar {fp}: {e}[/]")
+        self.ctx.ui.console.print(f"[green]Archivos eliminados: {deleted}[/]")
+        time.sleep(2)
 
     def clean_temp(self):
         self.ctx.ui.logo()
-        if self.ctx.ui.prompt("¿Limpiar carpetas temporales? (s/n)", default="n").lower() == 's':
-            freed = 0
-            temp_dir = os.environ.get("TMPDIR") or tempfile.gettempdir() or "/data/data/com.termux/files/usr/tmp"
-            for d in [os.path.expanduser("~/.cache"), temp_dir]:
-                if os.path.isdir(d):
-                    try:
-                        for item in os.listdir(d):
-                            item_path = os.path.join(d, item)
-                            try:
-                                if os.path.isfile(item_path) or os.path.islink(item_path):
-                                    freed += os.path.getsize(item_path)
-                                    os.remove(item_path)
-                                elif os.path.isdir(item_path):
-                                    for dp, dn, fn in os.walk(item_path):
-                                        for f in fn: freed += os.path.getsize(os.path.join(dp, f))
-                                    shutil.rmtree(item_path)
-                            except: pass
-                    except: pass
-            self.ctx.ui.console.print(Panel(f"[bold green]Limpieza completada.[/]\n[bold white]Espacio liberado: {freed/(1024*1024):.2f} MB[/]", border_style="green"))
-            self.ctx.utils.notify(f"Limpieza de temporales: {freed/(1024*1024):.2f} MB liberados", "INFO")
-        input("\nENTER...")
+        # Limpiar exclusivamente el espacio temporal administrado por Converter.
+        temp_dir = os.path.join(self.ctx.config.BASE_DIR, "tmp")
+        if not os.path.isdir(temp_dir):
+            self.ctx.ui.console.print("[yellow]Converter no tiene un directorio temporal propio que limpiar.[/]")
+            input("\\nENTER..."); return
+        if self.ctx.ui.prompt(f"¿Limpiar únicamente {temp_dir}? (s/n)", default="n").lower() != 's':
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+        freed = removed = errors = 0
+        for name in os.listdir(temp_dir):
+            item = os.path.join(temp_dir, name)
+            try:
+                if os.path.islink(item): continue
+                if os.path.isfile(item):
+                    freed += os.path.getsize(item); os.remove(item); removed += 1
+                elif os.path.isdir(item):
+                    for dp, dirs, files in os.walk(item, followlinks=False):
+                        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(dp, d))]
+                        for filename in files:
+                            fp = os.path.join(dp, filename)
+                            if not os.path.islink(fp) and os.path.isfile(fp):
+                                try: freed += os.path.getsize(fp)
+                                except OSError: pass
+                    shutil.rmtree(item); removed += 1
+            except OSError as e:
+                errors += 1; self.ctx.ui.console.print(f"[red]No se pudo limpiar {item}: {e}[/]")
+        self.ctx.ui.console.print(Panel(
+            f"[bold green]Limpieza del espacio temporal de Converter terminada.[/]\\n"
+            f"Elementos eliminados: {removed}\\nEspacio liberado: {freed/(1024*1024):.2f} MB\\nErrores: {errors}",
+            border_style="green"))
+        self.ctx.utils.notify(f"Limpieza de temporales propios: {freed/(1024*1024):.2f} MB liberados", "INFO")
+        input("\\nENTER...")
 
     def organize(self):
         path = self.ctx.ui.file_explorer()
         if not path: return
         if os.path.isfile(path): path = os.path.dirname(path)
-        
-        if self.ctx.ui.prompt(f"¿Organizar archivos en {os.path.basename(path)}? (s/n)").lower() == 's':
-            types = {
-                "Imagenes": ["jpg", "jpeg", "png", "gif", "webp", "bmp"],
-                "Videos": ["mp4", "mkv", "avi", "mov", "wmv", "webm"],
-                "Audio": ["mp3", "wav", "ogg", "m4a", "flac"],
-                "Documentos": ["pdf", "doc", "docx", "txt", "pdf", "epub"],
-                "Comprimidos": ["zip", "rar", "7z", "tar", "gz"]
-            }
-            
-            moved = 0
-            for f in os.listdir(path):
-                f_path = os.path.join(path, f)
-                if os.path.isfile(f_path):
-                    ext = f.split('.')[-1].lower()
-                    for folder, exts in types.items():
-                        if ext in exts:
-                            dest = os.path.join(path, folder)
-                            os.makedirs(dest, exist_ok=True)
-                            try:
-                                shutil.move(f_path, os.path.join(dest, f))
-                                moved += 1
-                                break
-                            except: pass
-            self.ctx.ui.console.print(f"[bold green]Hecho![/] Se organizaron {moved} archivos.")
+        if self.ctx.ui.prompt(f"¿Organizar archivos en {os.path.basename(path)}? (s/n)", default="n").lower() != 's': return
+        types = {
+            "Imagenes": ["jpg", "jpeg", "png", "gif", "webp", "bmp"],
+            "Videos": ["mp4", "mkv", "avi", "mov", "wmv", "webm"],
+            "Audio": ["mp3", "wav", "ogg", "m4a", "flac"],
+            "Documentos": ["pdf", "doc", "docx", "txt", "epub"],
+            "Comprimidos": ["zip", "rar", "7z", "tar", "gz"]
+        }
+        moved = skipped = errors = 0
+        for filename in os.listdir(path):
+            source = os.path.join(path, filename)
+            if not os.path.isfile(source) or os.path.islink(source): continue
+            ext = os.path.splitext(filename)[1].lower().lstrip(".")
+            folder = next((name for name, exts in types.items() if ext in exts), None)
+            if not folder: continue
+            dest_dir = os.path.join(path, folder)
+            dest = os.path.join(dest_dir, filename)
+            try:
+                os.makedirs(dest_dir, exist_ok=True)
+                if os.path.exists(dest) or os.path.islink(dest):
+                    skipped += 1; continue
+                shutil.move(source, dest); moved += 1
+            except OSError as e:
+                errors += 1; self.ctx.ui.console.print(f"[red]No se pudo mover {filename}: {e}[/]")
+        self.ctx.ui.console.print(f"[green]Organización terminada. Movidos: {moved}; conflictos omitidos: {skipped}; errores: {errors}.[/]")
         time.sleep(2)
 
     def find_duplicates(self):
@@ -234,31 +244,35 @@ class StorageModule:
         path = self.ctx.ui.file_explorer()
         if not path: return
         if os.path.isfile(path): path = os.path.dirname(path)
-        
-        files = [f for f in os.listdir(path) if os.path.isfile(os.path.join(path, f))]
+        files = [f for f in os.listdir(path) if os.path.isfile(os.path.join(path, f)) and not os.path.islink(os.path.join(path, f))]
         if not files: return
-        
         self.ctx.ui.logo()
-        for i, f in enumerate(files, 1):
-            self.ctx.ui.console.print(f" [bold cyan][{i}][/] {f}")
-            
-        idx_str = self.ctx.ui.prompt("Números (ej: 1 3 5-8)")
-        if not idx_str: return
-        
-        idx = self.ctx.utils.parse_selection(idx_str, len(files))
-        if not idx:
-            self.ctx.ui.console.print("[bold red]No se seleccionaron archivos válidos.[/]")
-            time.sleep(1.5)
+        for i, filename in enumerate(files, 1): self.ctx.ui.console.print(f" [bold cyan][{i}][/] {filename}")
+        selection = self.ctx.ui.prompt("Números (ej: 1 3 5-8)")
+        if not selection: return
+        indices = self.ctx.utils.parse_selection(selection, len(files))
+        if not indices:
+            self.ctx.ui.console.print("[bold red]No se seleccionaron archivos válidos.[/]"); time.sleep(1.5); return
+        name = self.ctx.ui.prompt("Nombre del ZIP (sin .zip)", default="comprimido").strip()
+        if not name: self.ctx.ui.console.print("[yellow]Nombre inválido.[/]"); return
+        if not name.lower().endswith(".zip"): name += ".zip"
+        archive_path = os.path.join(path, name)
+        if os.path.exists(archive_path) or os.path.islink(archive_path):
+            self.ctx.ui.console.print(f"[red]Ya existe {archive_path}. No se sobrescribió.[/]"); time.sleep(2); return
+        selected = [files[i] for i in indices]
+        self.ctx.ui.console.print(Panel("\\n".join(selected), title=f"Contenido de {name}", border_style="cyan"))
+        if self.ctx.ui.prompt("¿Crear este ZIP? (s/n)", default="n").lower() != 's':
+            self.ctx.ui.console.print("[yellow]Compresión cancelada.[/]"); return
+        try:
+            with zipfile.ZipFile(archive_path, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
+                for filename in selected: archive.write(os.path.join(path, filename), arcname=filename)
+        except (OSError, zipfile.BadZipFile) as e:
+            self.ctx.ui.console.print(f"[red]No se pudo crear el ZIP: {e}[/]")
+            try:
+                if os.path.exists(archive_path): os.remove(archive_path)
+            except OSError: pass
             return
-
-        name = self.ctx.ui.prompt("Nombre del ZIP (sin .zip)", default="comprimido") + ".zip"
-        
-        with zipfile.ZipFile(os.path.join(path, name), 'w') as z:
-            for i in idx:
-                f_to_add = files[i]
-                z.write(os.path.join(path, f_to_add), arcname=f_to_add)
-        
-        self.ctx.ui.console.print(f"[bold green]ZIP creado:[/] {name}")
+        self.ctx.ui.console.print(f"[bold green]ZIP creado:[/] {archive_path}")
         time.sleep(2)
 
     def clear_cache(self):
@@ -273,57 +287,78 @@ class StorageModule:
         path = self.ctx.ui.file_explorer()
         if not path: return
         if os.path.isfile(path): path = os.path.dirname(path)
-        
-        count = 0
-        for dp, dn, fn in os.walk(path, topdown=False):
-            if not dn and not fn:
-                try:
-                    os.rmdir(dp)
-                    count += 1
-                except: pass
-        self.ctx.ui.console.print(f"[bold green]Se eliminaron {count} carpetas vacías.[/]")
+        empty = []
+        for dp, dirs, files in os.walk(path, topdown=False, followlinks=False):
+            if dp == path: continue
+            try:
+                if not dirs and not files and not os.listdir(dp): empty.append(dp)
+            except OSError: continue
+        if not empty:
+            self.ctx.ui.console.print("[green]No se encontraron subcarpetas vacías.[/]"); time.sleep(2); return
+        visible = empty[:50]
+        table = Table(title=f"Carpetas vacías (mostrando {len(visible)} de {len(empty)})", border_style="yellow")
+        table.add_column("N°", style="dim"); table.add_column("Ruta")
+        for i, directory in enumerate(visible, 1): table.add_row(str(i), directory)
+        self.ctx.ui.console.print(table)
+        selection = self.ctx.ui.prompt("Selecciona carpetas para eliminar (n para cancelar)").lower()
+        if selection == 'n' or not selection: return
+        indices = self.ctx.utils.parse_selection(selection, len(visible))
+        selected = [visible[i] for i in indices]
+        if not selected:
+            self.ctx.ui.console.print("[yellow]No se seleccionaron carpetas visibles válidas.[/]"); return
+        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Carpetas que se eliminarán", border_style="red"))
+        if self.ctx.ui.prompt("Confirmar eliminación (s/n)", default="n").lower() != 's':
+            self.ctx.ui.console.print("[yellow]Eliminación cancelada.[/]"); return
+        removed = 0
+        for directory in sorted(selected, key=lambda p: p.count(os.sep), reverse=True):
+            try:
+                if os.path.isdir(directory) and not os.path.islink(directory) and not os.listdir(directory):
+                    os.rmdir(directory); removed += 1
+            except OSError as e: self.ctx.ui.console.print(f"[red]No se pudo eliminar {directory}: {e}[/]")
+        self.ctx.ui.console.print(f"[green]Carpetas eliminadas: {removed}[/]")
         time.sleep(2)
 
     def clean_junk(self):
         self.ctx.ui.logo()
-        self.ctx.ui.console.print(Panel("[bold yellow]Análisis de Basura (CorpseFinder)[/]\nBuscando restos de paquetes y archivos temporales...", border_style="red"))
-        
-        junk = []
-        patterns = ['*.tmp', '*.bak', '*.swp', '*.log', '*~']
+        self.ctx.ui.console.print(Panel(
+            "[bold yellow]Análisis de archivos temporales y residuos[/]\\n"
+            "Se mostrarán los archivos encontrados antes de eliminar nada.\\n"
+            "No se ejecutará pkg autoremove ni se eliminarán paquetes.",
+            border_style="yellow"))
         search_path = os.path.expanduser("~")
-        
-        with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=self.ctx.ui.console) as pr:
-            pr.add_task("Escaneando sistema...", total=None)
-            for pat in patterns:
-                # Usamos glob para búsqueda recursiva (limitada por seguridad)
-                for f in glob.glob(os.path.join(search_path, '**', pat), recursive=True):
-                    if os.path.isfile(f) and "/.git/" not in f:
-                        junk.append(f)
-
-        # Simular pkg autoremove si estamos en Termux
-        orphans = []
-        if shutil.which("pkg"):
+        patterns = (".tmp", ".bak", ".swp", ".log", "~")
+        junk = []
+        for dp, dirs, filenames in os.walk(search_path, topdown=True, followlinks=False):
+            dirs[:] = [d for d in dirs if d != ".git" and not os.path.islink(os.path.join(dp, d))]
+            for filename in filenames:
+                fp = os.path.join(dp, filename)
+                if os.path.islink(fp) or not os.path.isfile(fp): continue
+                if filename.endswith(patterns): junk.append(fp)
+        if not junk:
+            self.ctx.ui.console.print("[green]No se encontraron archivos candidatos.[/]"); input("\\nENTER..."); return
+        junk.sort()
+        visible = junk[:50]
+        table = Table(title=f"Archivos candidatos (mostrando {len(visible)} de {len(junk)})", border_style="yellow")
+        table.add_column("N°", style="dim"); table.add_column("Ruta")
+        for i, filename in enumerate(visible, 1): table.add_row(str(i), filename)
+        self.ctx.ui.console.print(table)
+        selection = self.ctx.ui.prompt("Selecciona archivos para eliminar (n para cancelar)").lower()
+        if selection == 'n' or not selection:
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+        indices = self.ctx.utils.parse_selection(selection, len(visible))
+        selected = [visible[i] for i in indices]
+        if not selected:
+            self.ctx.ui.console.print("[yellow]No se seleccionaron archivos visibles válidos.[/]"); input("\\nENTER..."); return
+        self.ctx.ui.console.print(Panel("\\n".join(selected), title="Archivos seleccionados para eliminar", border_style="red"))
+        if self.ctx.ui.prompt("Confirmar eliminación de estos archivos (s/n)", default="n").lower() != 's':
+            self.ctx.ui.console.print("[yellow]Limpieza cancelada.[/]"); input("\\nENTER..."); return
+        removed = errors = 0
+        for filename in selected:
             try:
-                res = subprocess.run(["pkg", "autoremove", "--simulate"], capture_output=True, text=True)
-                if "REM_PACKS" in res.stdout or "following packages will be REMOVED" in res.stdout:
-                    # Intento simple de extraer nombres
-                    parts = res.stdout.split("REMOVED:")
-                    if len(parts) > 1: orphans = parts[1].split("\n")[1].strip().split()
-            except: pass
+                if os.path.isfile(filename) and not os.path.islink(filename):
+                    os.remove(filename); removed += 1
+            except OSError as e:
+                errors += 1; self.ctx.ui.console.print(f"[red]No se pudo eliminar {filename}: {e}[/]")
+        self.ctx.ui.console.print(f"[green]Eliminados: {removed}; errores: {errors}.[/]")
+        input("\\nENTER...")
 
-        if not junk and not orphans:
-            self.ctx.ui.console.print("[bold green]¡Sistema limpio![/] No se encontró basura.")
-        else:
-            if junk: self.ctx.ui.console.print(f"[bold yellow]Archivos basura found:[/] {len(junk)}")
-            if orphans: self.ctx.ui.console.print(f"[bold red]Paquetes huérfanos found:[/] {len(orphans)}")
-            
-            if self.ctx.ui.prompt("¿Deseas realizar una limpieza profunda? (s/n)").lower() == 's':
-                for f in junk: 
-                    try: os.remove(f)
-                    except: pass
-                if orphans and shutil.which("pkg"):
-                    subprocess.run(["pkg", "autoremove", "-y"])
-                self.ctx.ui.console.print("[bold green]Limpieza terminada.[/]")
-            else:
-                self.ctx.ui.console.print("[bold cyan]Limpieza cancelada.[/]")
-        input("\nPresiona ENTER...")
