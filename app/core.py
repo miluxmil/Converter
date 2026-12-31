@@ -34,7 +34,11 @@ class Converter:
         self.ui.splash_screen()
         
         self.conversion = ConversionModule(self)
-        self.storage = StorageModule(self)
+        self.storage = StorageModule(
+            ui=self.ui,
+            config=self.config,
+            utils=self.utils
+        )
         self.advanced = AdvancedModule(self)
         self.internet = InternetModule(self)
         self.notification = NotificationModule(self)
