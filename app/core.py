@@ -4,10 +4,12 @@ import sys
 import os
 import json
 import time
+import subprocess
 from rich.table import Table
 from rich.panel import Panel
 
 from .config import Config
+from .services import PlatformInfo, ProcessRunner, DependencyManager
 from .utils import Utils
 from .ui import UI, MainMenuException, BackException
 
@@ -22,6 +24,9 @@ class Converter:
     """Clase base orquestadora."""
     def __init__(self):
         self.config = Config()
+        self.platform = PlatformInfo()
+        self.process_runner = ProcessRunner()
+        self.dependencies = DependencyManager(self.platform, self.process_runner)
         self.ui = UI(self)
         self.utils = Utils(self)
         
@@ -39,7 +44,7 @@ class Converter:
 
     def check_dependencies(self):
         deps = ["ffmpeg", "mogrify", "curl", "yt-dlp", "ffprobe", "python:rich"]
-        missing = [d for d in deps if not self.utils.is_installed(d)]
+        missing = self.dependencies.missing(deps)
         
         if missing:
             self.ui.logo()
@@ -51,9 +56,9 @@ class Converter:
             time.sleep(2)
             
             # Intentar instalación automática
-            if self.utils.install_missing(missing):
+            if self.dependencies.install_missing(missing):
                 # Volver a verificar después de instalar
-                still_missing = [d for d in deps if not self.utils.is_installed(d)]
+                still_missing = self.dependencies.missing(deps)
                 if not still_missing:
                     self.ui.console.print("[bold green]✓ Todas las dependencias han sido instaladas con éxito.[/]")
                     self.utils.notify("Todas las dependencias están listas.", "SUCCESS")
