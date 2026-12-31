@@ -5,6 +5,7 @@ import sys
 import time
 import threading
 import subprocess
+import shutil
 
 from rich.console import Console
 from rich.panel import Panel
@@ -65,7 +66,7 @@ class UI:
             time.sleep(0.1)
 
     def logo(self):
-        os.system('clear')
+        self.console.clear()
         year = time.strftime("%Y")
         art = rf"""
 [bold purple]      \_/
@@ -158,6 +159,24 @@ class UI:
         input("\nPresiona ENTER para continuar...")
 
     def open_file(self, file_path):
-        if os.path.exists(file_path):
-            self.console.print(f"[dim]Abriendo: {os.path.basename(file_path)}...[/]")
-            subprocess.run(["termux-open", file_path])
+        if not os.path.exists(file_path):
+            self.console.print(f"[bold red]El archivo no existe: {file_path}[/]")
+            return
+
+        opener = shutil.which("termux-open") or shutil.which("xdg-open")
+        if not opener:
+            self.console.print(
+                "[bold yellow]No se encontró una aplicación para abrir archivos "
+                "(termux-open o xdg-open).[/]"
+            )
+            return
+
+        self.console.print(f"[dim]Abriendo: {os.path.basename(file_path)}...[/]")
+        try:
+            result = subprocess.run([opener, file_path], check=False)
+            if result.returncode != 0:
+                self.console.print(
+                    f"[bold red]No se pudo abrir el archivo (código {result.returncode}).[/]"
+                )
+        except OSError as exc:
+            self.console.print(f"[bold red]Error al abrir el archivo: {exc}[/]")
