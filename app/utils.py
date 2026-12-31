@@ -6,6 +6,7 @@ import shutil
 import time
 import re
 import logging
+import sys
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TaskProgressColumn, TimeRemainingColumn
 
 class Utils:
@@ -55,11 +56,11 @@ class Utils:
         except: return 0
 
     def execute_with_progress(self, cmd, duration, prefix="Archivo", progress_obj=None):
-        """Ejecuta FFmpeg con diseño optimizado para evitar desbordamiento en Termux."""
-        if duration <= 0: return self.execute(cmd, capture=False)[0]
-        
+        """Ejecuta FFmpeg y lee su protocolo de progreso, sin confundir fallo con éxito."""
         display_name = (prefix[:30] + '..') if len(prefix) > 32 else prefix
-        
+        if duration <= 0:
+            return self.execute(cmd, capture=False)[0]
+
         if progress_obj is None:
             with Progress(
                 SpinnerColumn(),
@@ -72,22 +73,38 @@ class Utils:
             ) as local_progress:
                 task = local_progress.add_task("Procesando", total=duration, filename=display_name)
                 return self._run_ffmpeg_loop(cmd, local_progress, task)
-        else:
-            task = progress_obj.add_task("Procesando", total=duration, filename=display_name)
-            return self._run_ffmpeg_loop(cmd, progress_obj, task)
+        task = progress_obj.add_task("Procesando", total=duration, filename=display_name)
+        return self._run_ffmpeg_loop(cmd, progress_obj, task)
 
     def _run_ffmpeg_loop(self, cmd, progress, task):
-        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        time_pattern = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
-        for line in process.stdout:
-            match = time_pattern.search(line)
-            if match:
-                h, m, s = map(float, match.groups())
-                curr = h * 3600 + m * 60 + s
-                progress.update(task, completed=curr)
-        process.wait()
-        progress.update(task, completed=progress.tasks[task].total)
-        return process.returncode == 0
+        """Usa -progress pipe:1; solo completa la barra cuando FFmpeg devuelve 0."""
+        command = list(cmd)
+        if "-progress" not in command:
+            insert_at = 1
+            command[insert_at:insert_at] = ["-progress", "pipe:1", "-nostats"]
+        time_pattern = re.compile(r"(?:out_time|time)=(\d+):(\d+):(\d+(?:\.\d+)?)")
+        try:
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace"
+            )
+            for line in process.stdout:
+                line = line.strip()
+                match = time_pattern.search(line)
+                if match:
+                    hours, minutes, seconds = map(float, match.groups())
+                    current = hours * 3600 + minutes * 60 + seconds
+                    total = progress.tasks[task].total
+                    progress.update(task, completed=min(current, total))
+            return_code = process.wait()
+            if return_code == 0:
+                progress.update(task, completed=progress.tasks[task].total)
+            else:
+                self.log(f"FFmpeg terminó con código {return_code}", "error")
+            return return_code == 0
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar FFmpeg: {exc}", "error")
+            return False
 
     def parse_selection(self, s, max_v):
         res = set()
@@ -115,28 +132,25 @@ class Utils:
         return shutil.which(pkg) is not None
 
     def install_missing(self, packages):
-        """Intenta instalar paquetes del sistema o de Python."""
-        manager = None
-        if shutil.which("pkg"): manager = "pkg"
-        elif shutil.which("apt-get"): manager = "apt-get"
-        
+        """Instala dependencias y devuelve True solo si todas las órdenes terminan bien."""
+        manager = "pkg" if shutil.which("pkg") else ("apt-get" if shutil.which("apt-get") else None)
+        results = []
         system_pkgs = [p for p in packages if not p.startswith("python:")]
-        python_pkgs = [p.split(":")[1] for p in packages if p.startswith("python:")]
+        python_pkgs = [p.split(":", 1)[1] for p in packages if p.startswith("python:")]
 
-        # Instalar paquetes del sistema
-        if system_pkgs and manager:
-            for pkg in system_pkgs:
-                pkg_name = pkg
-                if pkg == "mogrify": pkg_name = "imagemagick"
-                cmd = [manager, "install", "-y", pkg_name]
-                if manager != "pkg" and shutil.which("sudo"): cmd = ["sudo"] + cmd
-                self.execute(cmd, capture=False)
+        if system_pkgs and not manager:
+            self.log("No se encontró un gestor de paquetes compatible.", "error")
+            return False
 
-        # Instalar paquetes de Python
-        if python_pkgs:
-            self.notify(f"Instalando módulos Python: {', '.join(python_pkgs)}", "INFO")
-            for py_pkg in python_pkgs:
-                cmd = [sys.executable, "-m", "pip", "install", py_pkg]
-                self.execute(cmd, capture=False)
-        
-        return True
+        package_map = {"mogrify": "imagemagick", "ffprobe": "ffmpeg"}
+        for package in system_pkgs:
+            command = [manager, "install", "-y", package_map.get(package, package)]
+            if manager == "apt-get" and shutil.which("sudo"):
+                command.insert(0, "sudo")
+            results.append(self.execute(command, capture=False)[0])
+
+        for package in python_pkgs:
+            command = [sys.executable, "-m", "pip", "install", package]
+            results.append(self.execute(command, capture=False)[0])
+
+        return all(results)
