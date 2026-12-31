@@ -97,13 +97,12 @@ class ConversionModule:
             try:
                 if not self.PROFILE_SELECTED:
                     self.ui.logo()
-                    self.ui.console.print(f"[bold yellow]Sugerencias:[/][bold cyan] {self.FR1}, {self.FR2}, {self.FR3}[/]")
+                    self.ui.console.print(
+                        f"[bold yellow]Formatos disponibles:[/][bold cyan] {', '.join(self.FORMATS)}[/]"
+                    )
                     exit_fmt = self.ui.prompt("Formato de salida", default=self.FR1).strip().lower().lstrip('.')
                     self.EXIT = exit_fmt if exit_fmt else self.FR1
-                    allowed_formats = {
-                        str(fmt).strip().lower().lstrip('.')
-                        for fmt in (self.FR1, self.FR2, self.FR3)
-                    }
+                    allowed_formats = set(self.FORMATS)
                     if self.EXIT not in allowed_formats:
                         self.ui.console.print(
                             f"[bold red]Formato no válido para {self.MODE}.[/] "
