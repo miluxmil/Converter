@@ -39,7 +39,8 @@ class Utils:
             os.makedirs(os.path.dirname(log_file), exist_ok=True)
             with open(log_file, "a") as f:
                 f.write(f"[{timestamp}] [{category.upper()}] {message}\n")
-        except: pass
+        except OSError as exc:
+            self.log(f"No se pudo guardar la notificación: {exc}", "warning")
 
     def execute(self, cmd, capture=True):
         """Compatibilidad con la API anterior usando el ProcessRunner central."""
@@ -161,7 +162,8 @@ class Utils:
                     for i in range(min(a,b), max(a,b)+1):
                         if 1 <= i <= max_v: res.add(i-1)
                 elif 1 <= int(p) <= max_v: res.add(int(p)-1)
-            except: continue
+            except ValueError:
+                continue
         return sorted(list(res))
 
     def is_installed(self, pkg):
