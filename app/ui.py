@@ -129,7 +129,7 @@ class UI:
                             target = os.path.join(current, all_items[idx])
                             if os.path.isdir(target): current = target
                             else: 
-                                self.ctx.config.set("last_path", current)
+                                self.config.set("last_path", current)
                                 return target
                     except: pass
             except (PermissionError, FileNotFoundError):
