@@ -39,7 +39,11 @@ class Converter:
             config=self.config,
             utils=self.utils
         )
-        self.advanced = AdvancedModule(self)
+        self.advanced = AdvancedModule(
+            ui=self.ui,
+            utils=self.utils,
+            process_runner=self.process_runner
+        )
         self.internet = InternetModule(
             ui=self.ui,
             config=self.config,
