@@ -3,6 +3,7 @@ import shutil
 import hashlib
 import zipfile
 import time
+import sys
 from rich.table import Table
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
@@ -279,11 +280,53 @@ class StorageModule:
 
     def clear_cache(self):
         self.ui.logo()
-        self.ui.console.print("[bold yellow]Limpiando cachés de Python y Node...[/]")
-        self.utils.execute(["pip", "cache", "purge"])
-        self.utils.execute(["npm", "cache", "clean", "--force"])
-        self.ui.console.print("[bold green]Cachés vaciadas.[/]")
-        time.sleep(2)
+        self.ui.console.print("[bold yellow]Revisando gestores de caché disponibles...[/]")
+
+        results = []
+        available = 0
+
+        if self.utils.is_installed("python:pip"):
+            available += 1
+            success, output = self.utils.execute(
+                [sys.executable, "-m", "pip", "cache", "purge"]
+            )
+            if success:
+                results.append(("[green]Python/pip[/]", "Caché limpiada correctamente."))
+            else:
+                results.append(("[red]Python/pip[/]", f"Falló la limpieza: {output}"))
+        else:
+            results.append(("[yellow]Python/pip[/]", "No está disponible; se omitió."))
+
+        if self.utils.is_installed("npm"):
+            available += 1
+            success, output = self.utils.execute(
+                ["npm", "cache", "clean", "--force"]
+            )
+            if success:
+                results.append(("[green]Node/npm[/]", "Caché limpiada correctamente."))
+            else:
+                results.append(("[red]Node/npm[/]", f"Falló la limpieza: {output}"))
+        else:
+            results.append(("[yellow]Node/npm[/]", "No está disponible; se omitió."))
+
+        self.ui.console.print(Panel(
+            "\\n".join(f"{name}: {message}" for name, message in results),
+            title="Resultado de limpieza de cachés",
+            border_style="cyan"
+        ))
+
+        if available == 0:
+            self.ui.console.print(
+                "[yellow]No se encontraron gestores de caché disponibles.[/]"
+            )
+        elif all("correctamente" in message for _, message in results if "disponible" not in message):
+            self.ui.console.print("[bold green]Todas las cachés disponibles se limpiaron.[/]")
+        elif any("correctamente" in message for _, message in results):
+            self.ui.console.print("[bold yellow]Limpieza parcial: revisa los resultados.[/]")
+        else:
+            self.ui.console.print("[bold red]No se pudo limpiar ninguna caché disponible.[/]")
+
+        time.sleep(3)
 
     def remove_empty(self):
         path = self.ui.file_explorer()
