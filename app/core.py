@@ -33,7 +33,11 @@ class Converter:
         # Pantalla de carga inicial
         self.ui.splash_screen()
         
-        self.conversion = ConversionModule(self)
+        self.conversion = ConversionModule(
+            ui=self.ui,
+            utils=self.utils,
+            config=self.config
+        )
         self.storage = StorageModule(
             ui=self.ui,
             config=self.config,
