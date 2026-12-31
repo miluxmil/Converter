@@ -90,6 +90,7 @@ class Utils:
                 command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, errors="replace"
             )
+            error_lines = []
             for line in process.stdout:
                 line = line.strip()
                 match = time_pattern.search(line)
@@ -98,11 +99,15 @@ class Utils:
                     current = hours * 3600 + minutes * 60 + seconds
                     total = progress.tasks[task].total
                     progress.update(task, completed=min(current, total))
+                elif line and not line.startswith(("frame=", "fps=", "bitrate=", "total_size=", "out_time_", "dup_frames=", "drop_frames=", "speed=", "progress=")):
+                    error_lines.append(line)
             return_code = process.wait()
             if return_code == 0:
                 progress.update(task, completed=progress.tasks[task].total)
             else:
                 self.log(f"FFmpeg terminó con código {return_code}", "error")
+                for detail in error_lines[-20:]:
+                    self.log(f"FFmpeg: {detail}", "error")
             return return_code == 0
         except OSError as exc:
             self.log(f"No se pudo ejecutar FFmpeg: {exc}", "error")
