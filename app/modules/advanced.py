@@ -170,18 +170,31 @@ class AdvancedModule:
         
         cmd = ["ffmpeg", "-benchmark", "-i", path, "-f", "null", "-"]
         try:
-            res = self.process_runner.run(cmd, capture_output=True, text=True)
-            output = res.stderr
-            
-            speed = re.search(r"speed=\s*([0-9.]+)", output)
-            utime = re.search(r"bench:\s*utime=([0-9.]+)s", output)
-            
-            table = Table(title="Resultados Benchmark", border_style="green")
-            table.add_column("Métrica"); table.add_column("Valor")
-            table.add_row("Velocidad", f"{speed.group(1)}x" if speed else "N/A")
-            table.add_row("Tiempo CPU (user)", f"{utime.group(1)}s" if utime else "N/A")
-            
-            self.ui.console.print(table)
+            res = self.process_runner.run(
+                cmd, capture_output=True, text=True, check=False
+            )
+            output = res.stderr or ""
+
+            if res.returncode != 0:
+                self.ui.console.print(
+                    f"[bold red]✗ El benchmark falló (código {res.returncode}).[/]"
+                )
+                if output.strip():
+                    self.ui.console.print(Panel(
+                        output.strip(),
+                        title="Errores Detectados",
+                        border_style="red"
+                    ))
+            else:
+                speed = re.search(r"speed=\s*([0-9.]+)", output)
+                utime = re.search(r"bench:\s*utime=([0-9.]+)s", output)
+
+                table = Table(title="Resultados Benchmark", border_style="green")
+                table.add_column("Métrica"); table.add_column("Valor")
+                table.add_row("Velocidad", f"{speed.group(1)}x" if speed else "N/A")
+                table.add_row("Tiempo CPU (user)", f"{utime.group(1)}s" if utime else "N/A")
+
+                self.ui.console.print(table)
         except Exception as e:
             self.ui.console.print(f"[bold red]Error:[/] {e}")
         input("\nENTER...")
