@@ -19,6 +19,7 @@ class ConversionModule:
         self.EXIT = ""
         self.MODE = ""
         self.PROFILE_SELECTED = False
+        self.RESULTS = []
 
     def start(self, mode, formats):
         self.MODE = mode
@@ -110,49 +111,78 @@ class ConversionModule:
                 elif ans == 'b': return
             except BackException: return
 
+    def _unique_output_path(self, path):
+        """Devuelve una ruta libre; nunca reemplaza un archivo existente."""
+        if not os.path.lexists(path):
+            return path
+        folder, filename = os.path.split(path)
+        stem, extension = os.path.splitext(filename)
+        candidate = os.path.join(folder, f"{stem}_converted{extension}")
+        counter = 2
+        while os.path.lexists(candidate):
+            candidate = os.path.join(folder, f"{stem}_converted_{counter}{extension}")
+            counter += 1
+        return candidate
+
     def process_batch(self):
         self.ctx.ui.logo()
+        self.RESULTS = []
         progress = Progress(
-            SpinnerColumn(), 
-            TextColumn("[bold blue]{task.fields[filename]}"), 
-            BarColumn(bar_width=20), 
-            TaskProgressColumn(), 
+            SpinnerColumn(),
+            TextColumn("[bold blue]{task.fields[filename]}"),
+            BarColumn(bar_width=20),
+            TaskProgressColumn(),
             TimeRemainingColumn(),
             console=self.ctx.ui.console
         )
         progress.start()
+        try:
+            for filename in self.FILES:
+                source = os.path.join(self.RUTA, filename)
+                base_name = os.path.splitext(filename)[0]
+                output = self._unique_output_path(
+                    os.path.join(self.RUTA, f"{base_name}.{self.EXIT}")
+                )
+                duration = self.ctx.utils.get_duration(source)
+                command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-n", "-i", source]
+                if self.MODE == "- Video -":
+                    command += ["-c:v", "libx264", "-c:a", "aac"]
+                elif self.MODE == "- Extraer Audio -":
+                    command += ["-vn", "-c:a", "libmp3lame"]
+                command.append(output)
 
-        for f in self.FILES:
-            inp = os.path.join(self.RUTA, f)
-            out_ext = self.EXIT
-            base_name = os.path.splitext(f)[0]
-            out = os.path.join(self.RUTA, f"{base_name}.{out_ext}")
-            
-            # Evitar sobrescribir el archivo de entrada con el mismo nombre y extensión
-            if os.path.abspath(inp) == os.path.abspath(out):
-                out = os.path.join(self.RUTA, f"{base_name}_converted.{out_ext}")
-
-            duration = self.ctx.utils.get_duration(inp)
-            
-            cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", inp]
-            if self.MODE == "- Video -": cmd += ["-c:v", "libx264", "-c:a", "aac"]
-            elif self.MODE == "- Extraer Audio -": cmd += ["-vn", "-c:a", "libmp3lame"]
-            cmd.append(out)
-            
-            self.ctx.utils.execute_with_progress(cmd, duration, prefix=f, progress_obj=progress)
-        if progress: 
+                success = self.ctx.utils.execute_with_progress(
+                    command, duration, prefix=filename, progress_obj=progress
+                )
+                exists = os.path.isfile(output) and os.path.getsize(output) > 0
+                success = bool(success and exists)
+                self.RESULTS.append({
+                    "input": source, "output": output, "success": success
+                })
+                if success:
+                    self.ctx.utils.notify(
+                        f"Conversión exitosa: {filename} -> {os.path.basename(output)}", "SUCCESS"
+                    )
+                else:
+                    self.ctx.utils.notify(f"Falló la conversión: {filename}", "ERROR")
+                    self.ctx.utils.log(f"Conversión fallida o salida vacía: {source}", "error")
+        finally:
             progress.stop()
-            # Mensaje de éxito
-            self.ctx.ui.logo()
-            self.ctx.ui.console.print("[bold yellow]¡Convertido correctamente![/]")
-            for f in self.FILES:
-                self.ctx.ui.console.print(f" [bold green]• {os.path.splitext(f)[0]}.{self.EXIT}[/]")
-                self.ctx.utils.notify(f"Conversión exitosa: {f} -> {self.EXIT}", "SUCCESS")
-            self.ctx.ui.console.print(f"[bold white]En:[/] [bold cyan]{self.RUTA}[/]")
-            input("\nPresiona ENTER para continuar...")
 
-
-        self.add_to_history(self.FILES, self.EXIT)
+        successful = [item for item in self.RESULTS if item["success"]]
+        failed = [item for item in self.RESULTS if not item["success"]]
+        self.ctx.ui.logo()
+        if successful:
+            self.ctx.ui.console.print(f"[bold green]Conversiones completadas: {len(successful)}[/]")
+            for item in successful:
+                self.ctx.ui.console.print(f" [green]•[/] {os.path.basename(item['output'])}")
+            self.add_to_history([os.path.basename(item["input"]) for item in successful], self.EXIT)
+        if failed:
+            self.ctx.ui.console.print(f"[bold red]Conversiones fallidas: {len(failed)}[/]")
+            for item in failed:
+                self.ctx.ui.console.print(f" [red]•[/] {os.path.basename(item['input'])}")
+        self.ctx.ui.console.print(f"[bold white]En:[/] [bold cyan]{self.RUTA}[/]")
+        input("\nPresiona ENTER para continuar...")
 
     def editor(self, file_path):
         while True:
@@ -225,26 +255,42 @@ class ConversionModule:
         if self.ctx.utils.execute(cmd, capture=False)[0]: os.replace(tmp, f)
 
     def post_process(self):
+        successful = [item for item in self.RESULTS if item["success"]]
+        if not successful:
+            self.ctx.ui.console.print("[bold yellow]No hay conversiones exitosas para procesar.[/]")
+            self.continue_conversion()
+            return
+
         self.ctx.ui.logo()
         self.ctx.ui.console.print("[bold green]¿Qué hacemos con los originales?[/]")
-        print("1. Conservar\n2. Borrar\n3. Mover nuevos y borrar antiguos")
+        print("1. Conservar\n2. Borrar originales convertidos\n3. Mover resultados a otra carpeta")
         opt = self.ctx.ui.prompt()
         if opt == '2':
-            if self.ctx.ui.prompt("¿BORRAR ORIGINALES? (s/n)").lower() == 's':
-                for f in self.FILES:
-                    orig = os.path.join(self.RUTA, f)
-                    if os.path.exists(orig):
-                        try: os.remove(orig)
-                        except: pass
+            self.ctx.ui.console.print(Panel(
+                "\n".join(os.path.basename(item["input"]) for item in successful),
+                title="ORIGINALES QUE SE BORRARÁN", border_style="red"
+            ))
+            if self.ctx.ui.prompt("¿CONFIRMAS EL BORRADO? (s/n)").lower() == 's':
+                for item in successful:
+                    try:
+                        if os.path.isfile(item["input"]):
+                            os.remove(item["input"])
+                    except OSError as exc:
+                        self.ctx.utils.log(f"No se pudo borrar {item['input']}: {exc}", "error")
         elif opt == '3':
             dest = self.ctx.ui.prompt("Ruta destino (o 'e')")
-            if dest == 'e': dest = self.ctx.ui.file_explorer()
-            if os.path.exists(dest):
-                for f in self.FILES:
-                    orig = os.path.join(self.RUTA, f)
-                    new = os.path.join(self.RUTA, f"{os.path.splitext(f)[0]}.{self.EXIT}")
-                    if os.path.exists(orig): os.remove(orig)
-                    if os.path.exists(new): shutil.move(new, dest)
+            if dest == 'e':
+                dest = self.ctx.ui.file_explorer()
+            if dest and os.path.isdir(dest):
+                for item in successful:
+                    source = item["output"]
+                    target = self._unique_output_path(os.path.join(dest, os.path.basename(source)))
+                    try:
+                        shutil.move(source, target)
+                    except OSError as exc:
+                        self.ctx.utils.log(f"No se pudo mover {source}: {exc}", "error")
+            else:
+                self.ctx.ui.console.print("[bold red]Destino inválido; se conservaron los resultados.[/]")
         self.continue_conversion()
 
     def search_files(self):
