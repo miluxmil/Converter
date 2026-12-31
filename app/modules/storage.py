@@ -266,6 +266,9 @@ class StorageModule:
         try:
             with zipfile.ZipFile(archive_path, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
                 for filename in selected: archive.write(os.path.join(path, filename), arcname=filename)
+        except FileExistsError:
+            self.ctx.ui.console.print("[red]El ZIP ya existe; no se sobrescribió.[/]")
+            return
         except (OSError, zipfile.BadZipFile) as e:
             self.ctx.ui.console.print(f"[red]No se pudo crear el ZIP: {e}[/]")
             try:
