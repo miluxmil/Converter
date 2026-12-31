@@ -27,7 +27,7 @@ class Converter:
         self.platform = PlatformInfo()
         self.process_runner = ProcessRunner()
         self.dependencies = DependencyManager(self.platform, self.process_runner)
-        self.ui = UI(self)
+        self.ui = UI(self.config)
         self.utils = Utils(self)
         
         # Pantalla de carga inicial
