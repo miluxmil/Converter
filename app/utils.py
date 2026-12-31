@@ -41,9 +41,11 @@ class Utils:
         except: pass
 
     def execute(self, cmd, capture=True):
+        """Compatibilidad con la API anterior usando el ProcessRunner central."""
         try:
-            self.log(f"CMD: {' '.join(cmd) if isinstance(cmd, list) else cmd}")
-            res = subprocess.run(cmd, check=True, capture_output=capture, text=True if capture else False)
+            res = self.ctx.process_runner.run(
+                cmd, check=True, capture_output=capture, text=True
+            )
             return True, res.stdout if capture else None
         except Exception as e:
             self.log(f"FAIL: {str(e)}", "error")
@@ -118,39 +120,10 @@ class Utils:
             except: continue
         return sorted(list(res))
 
-    def is_installed(self, pkg): 
-        """Verifica si un binario o un módulo de Python está instalado."""
-        # Si el nombre empieza con 'python:', verificamos como módulo
-        if pkg.startswith("python:"):
-            module_name = pkg.split(":")[1]
-            try:
-                __import__(module_name)
-                return True
-            except ImportError:
-                return False
-        # Si no, verificamos como binario del sistema
-        return shutil.which(pkg) is not None
+    def is_installed(self, pkg):
+        """Compatibilidad: delega la detección al DependencyManager."""
+        return self.ctx.dependencies.is_installed(pkg)
 
     def install_missing(self, packages):
-        """Instala dependencias y devuelve True solo si todas las órdenes terminan bien."""
-        manager = "pkg" if shutil.which("pkg") else ("apt-get" if shutil.which("apt-get") else None)
-        results = []
-        system_pkgs = [p for p in packages if not p.startswith("python:")]
-        python_pkgs = [p.split(":", 1)[1] for p in packages if p.startswith("python:")]
-
-        if system_pkgs and not manager:
-            self.log("No se encontró un gestor de paquetes compatible.", "error")
-            return False
-
-        package_map = {"mogrify": "imagemagick", "ffprobe": "ffmpeg"}
-        for package in system_pkgs:
-            command = [manager, "install", "-y", package_map.get(package, package)]
-            if manager == "apt-get" and shutil.which("sudo"):
-                command.insert(0, "sudo")
-            results.append(self.execute(command, capture=False)[0])
-
-        for package in python_pkgs:
-            command = [sys.executable, "-m", "pip", "install", package]
-            results.append(self.execute(command, capture=False)[0])
-
-        return all(results)
+        """Compatibilidad: delega instalaciones al DependencyManager."""
+        return self.ctx.dependencies.install_missing(packages)
