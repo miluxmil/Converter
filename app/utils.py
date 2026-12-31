@@ -7,6 +7,7 @@ import time
 import re
 import logging
 import sys
+import math
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TaskProgressColumn, TimeRemainingColumn
 
 class Utils:
@@ -54,14 +55,23 @@ class Utils:
     def get_duration(self, file_path):
         cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
         success, out = self.execute(cmd)
-        try: return float(out.strip()) if success else 0
-        except: return 0
+        if not success:
+            return 0
+        try:
+            duration = float(out.strip())
+            return duration if math.isfinite(duration) and duration > 0 else 0
+        except (TypeError, ValueError):
+            return 0
 
     def execute_with_progress(self, cmd, duration, prefix="Archivo", progress_obj=None):
         """Ejecuta FFmpeg y lee su protocolo de progreso, sin confundir fallo con éxito."""
         display_name = (prefix[:30] + '..') if len(prefix) > 32 else prefix
-        if duration <= 0:
-            return self.execute(cmd, capture=False)[0]
+        try:
+            duration = float(duration)
+        except (TypeError, ValueError):
+            duration = 0
+        if not math.isfinite(duration) or duration <= 0:
+            return self._run_ffmpeg_without_duration(cmd)
 
         if progress_obj is None:
             with Progress(
@@ -77,6 +87,35 @@ class Utils:
                 return self._run_ffmpeg_loop(cmd, local_progress, task)
         task = progress_obj.add_task("Procesando", total=duration, filename=display_name)
         return self._run_ffmpeg_loop(cmd, progress_obj, task)
+
+    def _run_ffmpeg_without_duration(self, cmd):
+        """Ejecuta FFmpeg sin barra temporal y conserva sus diagnósticos."""
+        command = list(cmd)
+        if "-progress" not in command:
+            command[1:1] = ["-progress", "pipe:1", "-nostats"]
+        ignored_prefixes = (
+            "frame=", "fps=", "bitrate=", "total_size=", "out_time_",
+            "dup_frames=", "drop_frames=", "speed=", "progress="
+        )
+        try:
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace"
+            )
+            error_lines = []
+            for line in process.stdout:
+                line = line.strip()
+                if line and not line.startswith(ignored_prefixes):
+                    error_lines.append(line)
+            return_code = process.wait()
+            if return_code != 0:
+                self.log(f"FFmpeg terminó con código {return_code}", "error")
+                for detail in error_lines[-20:]:
+                    self.log(f"FFmpeg: {detail}", "error")
+            return return_code == 0
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar FFmpeg: {exc}", "error")
+            return False
 
     def _run_ffmpeg_loop(self, cmd, progress, task):
         """Usa -progress pipe:1; solo completa la barra cuando FFmpeg devuelve 0."""
