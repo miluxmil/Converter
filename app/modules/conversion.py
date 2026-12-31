@@ -24,7 +24,17 @@ class ConversionModule:
 
     def start(self, mode, formats):
         self.MODE = mode
-        self.FR1, self.FR2, self.FR3 = formats
+        self.FORMATS = tuple(
+            str(fmt).strip().lower().lstrip(".")
+            for fmt in formats
+            if str(fmt).strip()
+        )
+        if not self.FORMATS:
+            self.ui.console.print("[bold red]No hay formatos de salida configurados.[/]")
+            return
+        self.FR1 = self.FORMATS[0]
+        self.FR2 = self.FORMATS[1] if len(self.FORMATS) > 1 else self.FR1
+        self.FR3 = self.FORMATS[2] if len(self.FORMATS) > 2 else self.FR2
         self.PROFILE_SELECTED = False
         while True:
             try:
@@ -158,7 +168,23 @@ class ConversionModule:
                 duration = self.utils.get_duration(source)
                 command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-n", "-i", source]
                 if self.MODE == "- Video -":
-                    command += ["-c:v", "libx264", "-c:a", "aac"]
+                    # Elegir códecs compatibles con el contenedor de salida.
+                    video_profiles = {
+                        "mp4": ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],
+                        "m4v": ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k"],
+                        "mov": ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k"],
+                        "mkv": ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k"],
+                        "avi": ["-c:v", "mpeg4", "-q:v", "4", "-c:a", "libmp3lame", "-q:a", "2"],
+                        "mpg": ["-c:v", "mpeg2video", "-q:v", "3", "-c:a", "mp2", "-b:a", "192k"],
+                        "ts": ["-c:v", "mpeg2video", "-q:v", "3", "-c:a", "mp2", "-b:a", "192k"],
+                    }
+                    profile = video_profiles.get(self.EXIT)
+                    if not profile:
+                        self.utils.log(f"Formato de vídeo sin perfil de codificación: {self.EXIT}", "error")
+                        self.RESULTS.append({"input": source, "output": output, "success": False})
+                        self.utils.notify(f"Formato de vídeo no compatible: {self.EXIT}", "ERROR")
+                        continue
+                    command += profile
                 elif self.MODE == "- Extraer Audio -":
                     command += ["-vn", "-c:a", "libmp3lame"]
                 command.append(output)
