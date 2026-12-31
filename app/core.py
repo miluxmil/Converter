@@ -41,7 +41,7 @@ class Converter:
         )
         self.advanced = AdvancedModule(self)
         self.internet = InternetModule(self)
-        self.notification = NotificationModule(self)
+        self.notification = NotificationModule(ui=self.ui, config=self.config)
         
         # Verificar dependencias al iniciar
         self.check_dependencies()
