@@ -6,6 +6,8 @@ import shutil
 import time
 import re
 import logging
+import sys
+import math
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TaskProgressColumn, TimeRemainingColumn
 
 class Utils:
@@ -37,12 +39,15 @@ class Utils:
             os.makedirs(os.path.dirname(log_file), exist_ok=True)
             with open(log_file, "a") as f:
                 f.write(f"[{timestamp}] [{category.upper()}] {message}\n")
-        except: pass
+        except OSError as exc:
+            self.log(f"No se pudo guardar la notificación: {exc}", "warning")
 
     def execute(self, cmd, capture=True):
+        """Compatibilidad con la API anterior usando el ProcessRunner central."""
         try:
-            self.log(f"CMD: {' '.join(cmd) if isinstance(cmd, list) else cmd}")
-            res = subprocess.run(cmd, check=True, capture_output=capture, text=True if capture else False)
+            res = self.ctx.process_runner.run(
+                cmd, check=True, capture_output=capture, text=True
+            )
             return True, res.stdout if capture else None
         except Exception as e:
             self.log(f"FAIL: {str(e)}", "error")
@@ -51,15 +56,24 @@ class Utils:
     def get_duration(self, file_path):
         cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
         success, out = self.execute(cmd)
-        try: return float(out.strip()) if success else 0
-        except: return 0
+        if not success:
+            return 0
+        try:
+            duration = float(out.strip())
+            return duration if math.isfinite(duration) and duration > 0 else 0
+        except (TypeError, ValueError):
+            return 0
 
     def execute_with_progress(self, cmd, duration, prefix="Archivo", progress_obj=None):
-        """Ejecuta FFmpeg con diseño optimizado para evitar desbordamiento en Termux."""
-        if duration <= 0: return self.execute(cmd, capture=False)[0]
-        
+        """Ejecuta FFmpeg y lee su protocolo de progreso, sin confundir fallo con éxito."""
         display_name = (prefix[:30] + '..') if len(prefix) > 32 else prefix
-        
+        try:
+            duration = float(duration)
+        except (TypeError, ValueError):
+            duration = 0
+        if not math.isfinite(duration) or duration <= 0:
+            return self._run_ffmpeg_without_duration(cmd)
+
         if progress_obj is None:
             with Progress(
                 SpinnerColumn(),
@@ -72,22 +86,72 @@ class Utils:
             ) as local_progress:
                 task = local_progress.add_task("Procesando", total=duration, filename=display_name)
                 return self._run_ffmpeg_loop(cmd, local_progress, task)
-        else:
-            task = progress_obj.add_task("Procesando", total=duration, filename=display_name)
-            return self._run_ffmpeg_loop(cmd, progress_obj, task)
+        task = progress_obj.add_task("Procesando", total=duration, filename=display_name)
+        return self._run_ffmpeg_loop(cmd, progress_obj, task)
+
+    def _run_ffmpeg_without_duration(self, cmd):
+        """Ejecuta FFmpeg sin barra temporal y conserva sus diagnósticos."""
+        command = list(cmd)
+        if "-progress" not in command:
+            command[1:1] = ["-progress", "pipe:1", "-nostats"]
+        ignored_prefixes = (
+            "frame=", "fps=", "bitrate=", "total_size=", "out_time_",
+            "dup_frames=", "drop_frames=", "speed=", "progress="
+        )
+        try:
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace"
+            )
+            error_lines = []
+            for line in process.stdout:
+                line = line.strip()
+                if line and not line.startswith(ignored_prefixes):
+                    error_lines.append(line)
+            return_code = process.wait()
+            if return_code != 0:
+                self.log(f"FFmpeg terminó con código {return_code}", "error")
+                for detail in error_lines[-20:]:
+                    self.log(f"FFmpeg: {detail}", "error")
+            return return_code == 0
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar FFmpeg: {exc}", "error")
+            return False
 
     def _run_ffmpeg_loop(self, cmd, progress, task):
-        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        time_pattern = re.compile(r"time=(\d+):(\d+):(\d+\.\d+)")
-        for line in process.stdout:
-            match = time_pattern.search(line)
-            if match:
-                h, m, s = map(float, match.groups())
-                curr = h * 3600 + m * 60 + s
-                progress.update(task, completed=curr)
-        process.wait()
-        progress.update(task, completed=progress.tasks[task].total)
-        return process.returncode == 0
+        """Usa -progress pipe:1; solo completa la barra cuando FFmpeg devuelve 0."""
+        command = list(cmd)
+        if "-progress" not in command:
+            insert_at = 1
+            command[insert_at:insert_at] = ["-progress", "pipe:1", "-nostats"]
+        time_pattern = re.compile(r"(?:out_time|time)=(\d+):(\d+):(\d+(?:\.\d+)?)")
+        try:
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace"
+            )
+            error_lines = []
+            for line in process.stdout:
+                line = line.strip()
+                match = time_pattern.search(line)
+                if match:
+                    hours, minutes, seconds = map(float, match.groups())
+                    current = hours * 3600 + minutes * 60 + seconds
+                    total = progress.tasks[task].total
+                    progress.update(task, completed=min(current, total))
+                elif line and not line.startswith(("frame=", "fps=", "bitrate=", "total_size=", "out_time_", "dup_frames=", "drop_frames=", "speed=", "progress=")):
+                    error_lines.append(line)
+            return_code = process.wait()
+            if return_code == 0:
+                progress.update(task, completed=progress.tasks[task].total)
+            else:
+                self.log(f"FFmpeg terminó con código {return_code}", "error")
+                for detail in error_lines[-20:]:
+                    self.log(f"FFmpeg: {detail}", "error")
+            return return_code == 0
+        except OSError as exc:
+            self.log(f"No se pudo ejecutar FFmpeg: {exc}", "error")
+            return False
 
     def parse_selection(self, s, max_v):
         res = set()
@@ -98,45 +162,14 @@ class Utils:
                     for i in range(min(a,b), max(a,b)+1):
                         if 1 <= i <= max_v: res.add(i-1)
                 elif 1 <= int(p) <= max_v: res.add(int(p)-1)
-            except: continue
+            except ValueError:
+                continue
         return sorted(list(res))
 
-    def is_installed(self, pkg): 
-        """Verifica si un binario o un módulo de Python está instalado."""
-        # Si el nombre empieza con 'python:', verificamos como módulo
-        if pkg.startswith("python:"):
-            module_name = pkg.split(":")[1]
-            try:
-                __import__(module_name)
-                return True
-            except ImportError:
-                return False
-        # Si no, verificamos como binario del sistema
-        return shutil.which(pkg) is not None
+    def is_installed(self, pkg):
+        """Compatibilidad: delega la detección al DependencyManager."""
+        return self.ctx.dependencies.is_installed(pkg)
 
     def install_missing(self, packages):
-        """Intenta instalar paquetes del sistema o de Python."""
-        manager = None
-        if shutil.which("pkg"): manager = "pkg"
-        elif shutil.which("apt-get"): manager = "apt-get"
-        
-        system_pkgs = [p for p in packages if not p.startswith("python:")]
-        python_pkgs = [p.split(":")[1] for p in packages if p.startswith("python:")]
-
-        # Instalar paquetes del sistema
-        if system_pkgs and manager:
-            for pkg in system_pkgs:
-                pkg_name = pkg
-                if pkg == "mogrify": pkg_name = "imagemagick"
-                cmd = [manager, "install", "-y", pkg_name]
-                if manager != "pkg" and shutil.which("sudo"): cmd = ["sudo"] + cmd
-                self.execute(cmd, capture=False)
-
-        # Instalar paquetes de Python
-        if python_pkgs:
-            self.notify(f"Instalando módulos Python: {', '.join(python_pkgs)}", "INFO")
-            for py_pkg in python_pkgs:
-                cmd = [sys.executable, "-m", "pip", "install", py_pkg]
-                self.execute(cmd, capture=False)
-        
-        return True
+        """Compatibilidad: delega instalaciones al DependencyManager."""
+        return self.ctx.dependencies.install_missing(packages)

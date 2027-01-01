@@ -5,6 +5,7 @@ import sys
 import time
 import threading
 import subprocess
+import shutil
 
 from rich.console import Console
 from rich.panel import Panel
@@ -18,8 +19,8 @@ class BackException(Exception): pass
 
 class UI:
     """Clase para la interfaz visual enriquecida con Rich corregida."""
-    def __init__(self, core):
-        self.ctx = core
+    def __init__(self, config):
+        self.config = config
         self.console = Console()
         # Mantenemos COLORS para compatibilidad, pero Rich prefiere [color]Texto[/]
         self.COLORS = {
@@ -65,7 +66,7 @@ class UI:
             time.sleep(0.1)
 
     def logo(self):
-        os.system('clear')
+        self.console.clear()
         year = time.strftime("%Y")
         art = rf"""
 [bold purple]      \_/
@@ -81,7 +82,7 @@ class UI:
         self.console.print(art)
 
     def file_explorer(self, start_path=None):
-        current = start_path or self.ctx.config.get("last_path") or os.path.expanduser("~")
+        current = start_path or self.config.get("last_path") or os.path.expanduser("~")
         if os.path.isfile(current):
             current = os.path.dirname(current)
         if not os.path.isdir(current):
@@ -109,7 +110,7 @@ class UI:
                 
                 ans = self.prompt()
                 if ans == 's': 
-                    self.ctx.config.set("last_path", current)
+                    self.config.set("last_path", current)
                     return current
                 if ans == '..': 
                     current = os.path.dirname(current)
@@ -128,7 +129,7 @@ class UI:
                             target = os.path.join(current, all_items[idx])
                             if os.path.isdir(target): current = target
                             else: 
-                                self.ctx.config.set("last_path", current)
+                                self.config.set("last_path", current)
                                 return target
                     except: pass
             except (PermissionError, FileNotFoundError):
@@ -158,6 +159,24 @@ class UI:
         input("\nPresiona ENTER para continuar...")
 
     def open_file(self, file_path):
-        if os.path.exists(file_path):
-            self.console.print(f"[dim]Abriendo: {os.path.basename(file_path)}...[/]")
-            subprocess.run(["termux-open", file_path])
+        if not os.path.exists(file_path):
+            self.console.print(f"[bold red]El archivo no existe: {file_path}[/]")
+            return
+
+        opener = shutil.which("termux-open") or shutil.which("xdg-open")
+        if not opener:
+            self.console.print(
+                "[bold yellow]No se encontró una aplicación para abrir archivos "
+                "(termux-open o xdg-open).[/]"
+            )
+            return
+
+        self.console.print(f"[dim]Abriendo: {os.path.basename(file_path)}...[/]")
+        try:
+            result = subprocess.run([opener, file_path], check=False)
+            if result.returncode != 0:
+                self.console.print(
+                    f"[bold red]No se pudo abrir el archivo (código {result.returncode}).[/]"
+                )
+        except OSError as exc:
+            self.console.print(f"[bold red]Error al abrir el archivo: {exc}[/]")

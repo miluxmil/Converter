@@ -25,7 +25,7 @@
 ## 🚀 Características Principales
 
 ### 🎵 1. Conversión y Edición de Audio
-- Conversión por lotes entre formatos (**MP3**, **WAV**, **OGG**, etc.).
+- Conversión por lotes a **MP3**, **WAV**, **OGG**, **FLAC**, **M4A**, **AAC**, **OPUS**, **WMA** y **AIFF**.
 - Editor de audio integrado:
   - Edición de metadatos (Título, Artista).
   - Recorte de fragmentos (Trim por marcas de tiempo).
@@ -38,7 +38,7 @@
 - Soporte para procesamiento individual y por lotes.
 
 ### 🎬 3. Conversión y Manipulación de Video
-- Transcodificación a formatos estándar (**MP4**, **MKV**, **AVI** con H.264 y AAC).
+- Transcodificación a **MP4**, **M4V**, **MOV** y **MKV** (H.264 + AAC), además de **AVI** (MPEG-4 + MP3), **MPG** y **TS** (MPEG-2 + MP2).
 - Editor de video integrado:
   - Recorte de video (*Trim*).
   - Reescalado de resolución (ej. `1280:720`, `1920:1080`).
@@ -47,7 +47,7 @@
   - Edición de metadatos.
 
 ### ✂️ 4. Extracción de Audio
-- Extracción directa de pistas de audio desde cualquier formato de video a **MP3**, **WAV** u **OGG** de alta calidad con un solo clic.
+- Extracción de pistas de audio desde archivos de video a **MP3**, **WAV**, **OGG**, **FLAC**, **M4A**, **AAC**, **OPUS**, **WMA** o **AIFF**.
 
 ### 🌐 5. Descargas desde Internet (`yt-dlp`)
 - Descarga de videos y música desde plataformas soportadas mediante `yt-dlp`.
@@ -59,11 +59,11 @@
 - **Monitoreo de Disco**: Gráfico visual en tiempo real de espacio disponible y utilizado.
 - **Analizador de Espacio**: Calcula recursivamente el peso de cada subcarpeta.
 - **Detector de Archivos Grandes**: Localiza archivos que superan un umbral personalizable en MB y permite su borrado interactivo.
-- **Limpieza de Temporales**: Vaciado seguro de carpetas temporales y caché del sistema.
+- **Limpieza de Temporales**: Limpieza controlada de ubicaciones temporales seleccionadas; evita borrar indiscriminadamente cachés globales.
 - **Organizador de Archivos**: Clasifica automáticamente archivos sueltos en carpetas temáticas (`Imagenes`, `Videos`, `Audio`, `Documentos`, `Comprimidos`).
 - **Buscador de Duplicados**: Identifica duplicados reales mediante comparación de hash MD5.
 - **Compresor ZIP**: Selección múltiple o por rangos de archivos para empaquetar en `.zip`.
-- **Limpiador de Cachés**: Purga de cachés de `pip` y `npm`.
+- **Limpiador de Cachés**: Detecta los gestores `pip` y `npm` disponibles, limpia sus cachés y reporta por separado los resultados.
 - **Eliminación de Carpetas Vacías**: Remueve ramas de directorios sin contenido.
 - **CorpseFinder**: Escaneo inteligente de archivos basura (`.tmp`, `.bak`, `.swp`, etc.) y detección de paquetes huérfanos.
 
@@ -91,12 +91,6 @@ pkg update && pkg upgrade -y
 pkg install python ffmpeg imagemagick curl yt-dlp -y
 ```
 
-### Repositorio de ivam3
-```bash
-yes|apt install gnupg && mkdir -p $PREFIX/etc/apt/sources.list.d && curl -s https://raw.githubusercontent.com/ivam3/termux-packages/gh-pages/ivam3-termux-packages.list -o $PREFIX/etc/apt/sources.list.d/ivam3-termux-packages.list && curl -fsSL "https://raw.githubusercontent.com/ivam3/termux-packages/gh-pages/docs/dists/stable/public_key.gpg" | gpg --dearmor|tee "$PREFIX/etc/apt/trusted.gpg.d/ivam3.gpg" >/dev/null && apt update
-apt install converter -y
-```
-
 ### En Debian / Ubuntu / Linux Mint:
 ```bash
 sudo apt update
@@ -122,9 +116,11 @@ sudo pacman -S python python-pip ffmpeg imagemagick curl yt-dlp
    ```bash
    pip install -r requirements.txt
    ```
-   *(Nota: Si no se instala previamente, el script `main.py` cuenta con un sistema de auto-instalación que detecta e instala `rich` automáticamente).*
+   *(Nota: `main.py` no instala `rich` automáticamente. Si falta, instala las dependencias manualmente con el comando anterior.)*
 
 3. **Verificar el entorno:**
+
+   La comprobación detecta dependencias faltantes y solicita confirmación antes de intentar instalarlas. Si no aceptas, no realiza la instalación.
    ```bash
    python3 main.py --check
    ```

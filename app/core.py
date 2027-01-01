@@ -4,10 +4,12 @@ import sys
 import os
 import json
 import time
+import subprocess
 from rich.table import Table
 from rich.panel import Panel
 
 from .config import Config
+from .services import PlatformInfo, ProcessRunner, DependencyManager
 from .utils import Utils
 from .ui import UI, MainMenuException, BackException
 
@@ -22,55 +24,96 @@ class Converter:
     """Clase base orquestadora."""
     def __init__(self):
         self.config = Config()
-        self.ui = UI(self)
+        self.platform = PlatformInfo()
+        self.process_runner = ProcessRunner()
+        self.dependencies = DependencyManager(self.platform, self.process_runner)
+        self.ui = UI(self.config)
         self.utils = Utils(self)
         
         # Pantalla de carga inicial
         self.ui.splash_screen()
         
-        self.conversion = ConversionModule(self)
-        self.storage = StorageModule(self)
-        self.advanced = AdvancedModule(self)
-        self.internet = InternetModule(self)
-        self.notification = NotificationModule(self)
+        self.conversion = ConversionModule(
+            ui=self.ui,
+            utils=self.utils,
+            config=self.config
+        )
+        self.storage = StorageModule(
+            ui=self.ui,
+            config=self.config,
+            utils=self.utils
+        )
+        self.advanced = AdvancedModule(
+            ui=self.ui,
+            utils=self.utils,
+            process_runner=self.process_runner
+        )
+        self.internet = InternetModule(
+            ui=self.ui,
+            config=self.config,
+            utils=self.utils,
+            conversion=self.conversion,
+            process_runner=self.process_runner
+        )
+        self.notification = NotificationModule(ui=self.ui, config=self.config)
         
         # Verificar dependencias al iniciar
         self.check_dependencies()
 
     def check_dependencies(self):
         deps = ["ffmpeg", "mogrify", "curl", "yt-dlp", "ffprobe", "python:rich"]
-        missing = [d for d in deps if not self.utils.is_installed(d)]
-        
-        if missing:
-            self.ui.logo()
-            self.ui.console.print(Panel(
-                f"[bold red]Faltan dependencias críticas:[/] {', '.join(missing)}\n"
-                "[bold yellow]Iniciando instalación automática...[/]",
-                title="SISTEMA DE DEPENDENCIAS", border_style="red"
-            ))
-            time.sleep(2)
-            
-            # Intentar instalación automática
-            if self.utils.install_missing(missing):
-                # Volver a verificar después de instalar
-                still_missing = [d for d in deps if not self.utils.is_installed(d)]
-                if not still_missing:
-                    self.ui.console.print("[bold green]✓ Todas las dependencias han sido instaladas con éxito.[/]")
-                    self.utils.notify("Todas las dependencias están listas.", "SUCCESS")
-                else:
-                    self.ui.console.print(Panel(
-                        f"[bold red]Error:[/] No se pudieron instalar: {', '.join(still_missing)}\n"
-                        "Por favor, instálalas manualmente para usar el programa.",
-                        title="FALLO DE INSTALACIÓN", border_style="red"
-                    ))
-                    self.utils.notify(f"Fallo en instalación de dependencias: {', '.join(still_missing)}", "ERROR")
-                    time.sleep(4)
+        missing = self.dependencies.missing(deps)
+
+        if not missing:
+            return
+
+        self.ui.logo()
+        self.ui.console.print(Panel(
+            f"[bold red]Faltan dependencias:[/] {', '.join(missing)}\n\n"
+            "Converter puede intentar instalarlas usando el gestor de paquetes "
+            "detectado en este sistema.",
+            title="DEPENDENCIAS DEL SISTEMA",
+            border_style="yellow"
+        ))
+
+        if self.ui.prompt(
+            "¿Deseas intentar la instalación ahora? (s/n)",
+            default="n"
+        ).lower() != "s":
+            self.ui.console.print(
+                "[yellow]Instalación omitida. Puedes instalar las dependencias "
+                "manualmente y volver a iniciar Converter.[/]"
+            )
+            time.sleep(3)
+            return
+
+        if self.dependencies.install_missing(missing):
+            still_missing = self.dependencies.missing(deps)
+            if not still_missing:
+                self.ui.console.print(
+                    "[bold green]✓ Todas las dependencias están instaladas.[/]"
+                )
+                self.utils.notify(
+                    "Todas las dependencias están listas.", "SUCCESS"
+                )
             else:
-                self.ui.console.print("[bold red]No se pudo determinar un gestor de paquetes compatible.[/]")
-                time.sleep(3)
-        
-        # Verificar librerías de Python (rich) - Aunque ya estamos corriendo con ella
-        # Podríamos añadir más si el proyecto crece.
+                self.ui.console.print(Panel(
+                    f"[bold red]No se pudieron instalar:[/] {', '.join(still_missing)}\n"
+                    "Instálalas manualmente para usar todas las funciones.",
+                    title="INSTALACIÓN INCOMPLETA",
+                    border_style="red"
+                ))
+                self.utils.notify(
+                    f"Fallo en instalación de dependencias: {', '.join(still_missing)}",
+                    "ERROR"
+                )
+                time.sleep(4)
+        else:
+            self.ui.console.print(
+                "[bold red]Una o más instalaciones fallaron. "
+                "Revisa converter.log y las dependencias pendientes.[/]"
+            )
+            time.sleep(4)
 
     def main_menu(self):
         while True:
@@ -88,10 +131,10 @@ class Converter:
                 
                 opt = self.ui.prompt("Selecciona una opción").lower()
                 
-                if opt == '1': self.conversion.start("- Audio -", ("mp3", "wav", "ogg"))
+                if opt == '1': self.conversion.start("- Audio -", ("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "wma", "aiff"))
                 elif opt == '2': self.conversion.start("- Imagen -", ("jpg", "png", "webp"))
-                elif opt == '3': self.conversion.start("- Video -", ("mp4", "mkv", "avi"))
-                elif opt == '4': self.conversion.start("- Extraer Audio -", ("mp3", "wav", "ogg"))
+                elif opt == '3': self.conversion.start("- Video -", ("mp4", "mkv", "avi", "mov", "m4v", "mpg", "ts"))
+                elif opt == '4': self.conversion.start("- Extraer Audio -", ("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "wma", "aiff"))
                 elif opt == '5': self.storage.menu()
                 elif opt == '6': self.advanced.menu()
                 elif opt == '7': self.internet.download()
@@ -117,83 +160,144 @@ class Converter:
         input("\nPresiona ENTER para continuar...")
 
     def update(self):
-        """Verifica y aplica actualizaciones del paquete .deb desde GitHub."""
+        """Actualiza únicamente un checkout Git limpio desde el remoto oficial."""
         self.ui.logo()
-        self.ui.console.print("[bold green]Buscando actualizaciones...[/]")
-        time.sleep(1)
+        project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-        # Crear archivo de versión local si no existe
-        if not os.path.exists(self.config.CAV_FILE):
-            with open(self.config.CAV_FILE, 'w') as f:
-                f.write("1.1.0")
+        def run_git(*args):
+            return self.process_runner.run(
+                ["git", *args],
+                cwd=project_dir,
+                capture_output=True,
+                text=True,
+            )
 
         try:
-            # Descargar información de versión remota
-            subprocess.run(["curl", "-s", "-o", self.config.CCV_FILE, "https://raw.githubusercontent.com/miluxmil/milux/master/CCV"], check=True)
-            
-            with open(self.config.CCV_FILE, 'r') as f: 
-                remote_version = f.read().strip()
-            with open(self.config.CAV_FILE, 'r') as f: 
-                local_version = f.read().strip()
-
-            if remote_version == local_version:
-                self.ui.logo()
-                self.ui.console.print(f"[bold green]Tienes la última versión (v{local_version})[/]")
-                time.sleep(2)
+            if not self.process_runner.is_available("git"):
+                self.ui.console.print(
+                    "[bold red]Git no está instalado.[/] Instálalo para usar el actualizador."
+                )
+                input("\nPresiona ENTER para continuar...")
                 return
 
-            self.ui.logo()
-            self.ui.console.print("[bold green]¡Nueva versión disponible![/]")
-            self.ui.console.print(f"[bold yellow]Tu versión: v{local_version}[/]")
-            self.ui.console.print(f"[bold yellow]Versión remota: v{remote_version}[/]")
-            self.ui.console.print("[bold cyan]Descargando paquete de actualización (.deb)...[/]")
-
-            # Descargar CHANGELOG
-            subprocess.run(["curl", "-s", "-o", self.config.CHANGELOG_FILE, "https://raw.githubusercontent.com/miluxmil/milux/master/CHANGELOG"], check=True)
-            
-            # Ruta temporal para el paquete .deb
-            deb_path = os.path.join(self.config.BASE_DIR, "converter_update.deb")
-            
-            # Descargar el paquete .deb
-            # Nota: Asegúrate de que la URL apunte al archivo .deb correcto en el repo
-            subprocess.run(["curl", "-L", "-s", "-o", deb_path, "https://raw.githubusercontent.com/miluxmil/milux/master/converter.deb"], check=True) 
-
-            if not os.path.exists(deb_path) or os.path.getsize(deb_path) == 0:
-                self.ui.console.print("[bold red]Error: No se pudo descargar el paquete .deb.[/]")
-                time.sleep(2)
+            root = run_git("rev-parse", "--show-toplevel")
+            if root.returncode != 0 or os.path.realpath(root.stdout.strip()) != os.path.realpath(project_dir):
+                self.ui.console.print(
+                    "[yellow]Esta instalación no es un repositorio Git válido.[/] "
+                    "Actualiza manualmente desde el repositorio oficial."
+                )
+                input("\nPresiona ENTER para continuar...")
                 return
 
-            # Instalar el paquete usando dpkg
-            self.ui.console.print("[bold yellow]Instalando actualización...[/]")
-            # En Termux dpkg no suele requerir sudo, pero usamos check=True para validar éxito
-            subprocess.run(["dpkg", "-i", deb_path], check=True)
-            
-            # Limpiar el paquete descargado
-            if os.path.exists(deb_path):
-                os.remove(deb_path)
-            
-            # Actualizar la versión local
-            with open(self.config.CAV_FILE, 'w') as f:
-                f.write(remote_version)
+            remote = run_git("remote", "get-url", "origin")
+            allowed_remotes = {
+                "https://github.com/miluxmil/Converter.git",
+                "https://github.com/miluxmil/Converter",
+                "git@github.com:miluxmil/Converter.git",
+                "ssh://git@github.com/miluxmil/Converter.git",
+            }
+            if remote.returncode != 0 or remote.stdout.strip().rstrip("/") not in allowed_remotes:
+                self.ui.console.print(
+                    "[bold red]Remoto no reconocido.[/] El actualizador solo acepta "
+                    "el repositorio oficial miluxmil/Converter."
+                )
+                input("\nPresiona ENTER para continuar...")
+                return
 
-            # Mostrar changelog
-            self._show_changelog(remote_version)
-            
-            # Reiniciar
-            self.ui.logo()
-            self.ui.console.print("[bold green]¡Actualización completada con éxito![/]")
-            self.ui.console.print(f"[bold yellow]Reiniciando CONVERTER v{remote_version}[/]")
-            time.sleep(3)
-            
-            # Reiniciar el script (el binario /usr/bin/converter ahora apuntará al nuevo código)
-            os.execv(sys.executable, [sys.executable] + sys.argv)
+            status = run_git("status", "--porcelain", "--untracked-files=normal")
+            if status.returncode != 0:
+                self.ui.console.print("[red]No se pudo comprobar el estado del repositorio.[/]")
+                input("\nPresiona ENTER para continuar...")
+                return
+            if status.stdout.strip():
+                self.ui.console.print(Panel(
+                    "Hay cambios locales o archivos sin seguimiento. No se modificó nada.\n"
+                    "Guarda, confirma o respalda esos cambios y vuelve a intentar.",
+                    title="ACTUALIZACIÓN CANCELADA",
+                    border_style="yellow"
+                ))
+                input("\nPresiona ENTER para continuar...")
+                return
 
-        except subprocess.CalledProcessError as e:
-            self.ui.console.print(Panel(f"[bold red]Error durante la instalación:[/] {e}\nEs posible que necesites permisos de root o corregir dependencias.", title="ERROR DE UPDATE", border_style="red"))
-            time.sleep(4)
-        except Exception as e: 
-            self.ui.console.print(f"[bold red]Error inesperado durante la actualización: {e}[/]")
-            time.sleep(2)
+            branch_result = run_git("branch", "--show-current")
+            current_branch = branch_result.stdout.strip()
+            if branch_result.returncode != 0 or not current_branch:
+                self.ui.console.print(
+                    "[yellow]No se pudo identificar la rama actual (HEAD separado).[/]"
+                )
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            self.ui.console.print(
+                f"[cyan]Buscando actualizaciones de la rama {current_branch}...[/]"
+            )
+            fetched = run_git("fetch", "--no-tags", "origin", current_branch)
+            if fetched.returncode != 0:
+                self.ui.console.print(
+                    "[bold red]No se pudieron consultar las actualizaciones.[/] "
+                    "Revisa tu conexión y converter.log."
+                )
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            ancestry = run_git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")
+            if ancestry.returncode != 0:
+                self.ui.console.print(Panel(
+                    "La rama remota no es una continuación directa de tu versión local. "
+                    "Para evitar sobrescribir o mezclar historiales, no se instaló nada.",
+                    title="ACTUALIZACIÓN NO SEGURA",
+                    border_style="red"
+                ))
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            pending = run_git("rev-list", "--count", "HEAD..FETCH_HEAD")
+            if pending.returncode != 0:
+                self.ui.console.print("[red]No se pudo calcular la actualización disponible.[/]")
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            count = int(pending.stdout.strip() or "0")
+            if count == 0:
+                self.ui.console.print("[bold green]Converter ya está actualizado.[/]")
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            self.ui.console.print(Panel(
+                f"Se encontraron [bold cyan]{count}[/] actualización(es) "
+                f"en la rama [bold]{current_branch}[/].\n"
+                "No se sobrescribirán cambios locales.",
+                title="ACTUALIZACIÓN DISPONIBLE",
+                border_style="cyan"
+            ))
+            if self.ui.prompt(
+                "¿Deseas instalar la actualización ahora? (s/n)",
+                default="n"
+            ).lower() != "s":
+                self.ui.console.print("[yellow]Actualización cancelada.[/]")
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            merged = run_git("merge", "--ff-only", "FETCH_HEAD")
+            if merged.returncode != 0:
+                self.ui.console.print(
+                    "[bold red]Git rechazó la actualización.[/] No se realizó un merge "
+                    "forzado. Revisa el estado del repositorio."
+                )
+                input("\nPresiona ENTER para continuar...")
+                return
+
+            self.ui.console.print(Panel(
+                "[bold green]✓ Converter se actualizó correctamente.[/]\n"
+                "Cierra y vuelve a iniciar la aplicación para cargar la nueva versión.",
+                title="ACTUALIZACIÓN COMPLETADA",
+                border_style="green"
+            ))
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            self.ui.console.print(
+                f"[bold red]Error durante la actualización:[/] {exc}"
+            )
+        input("\nPresiona ENTER para continuar...")
 
     def _show_changelog(self, version):
         """Muestra el archivo de cambios tras actualizar."""

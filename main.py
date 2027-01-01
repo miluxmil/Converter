@@ -19,22 +19,17 @@
 
 import sys
 import os
-import subprocess
 
-# --- MECANISMO DE BOOTSTRAP PARA RICH ---
+# --- COMPROBACIÓN DE RICH ---
 try:
     import rich
 except ImportError:
     print("[!] La librería 'rich' no está instalada.")
-    print("[*] Intentando instalación automática...")
-    try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "rich"])
-        print("[V] 'rich' instalado correctamente. Iniciando...")
-    except Exception as e:
-        print(f"[X] No se pudo instalar 'rich' automáticamente: {e}")
-        print("[i] Por favor, ejecuta: pip install rich")
-        sys.exit(1)
-# ---------------------------------------
+    print("[i] Instálala manualmente con:")
+    print(f"    {sys.executable} -m pip install rich")
+    print("[i] Después vuelve a iniciar Converter.")
+    sys.exit(1)
+# ----------------------------
 
 # Añadir el directorio actual al path para encontrar el paquete 'app'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
