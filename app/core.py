@@ -177,7 +177,7 @@ class Converter:
                 self.ui.console.print(
                     "[bold red]Git no está instalado.[/] Instálalo para usar el actualizador."
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             root = run_git("rev-parse", "--show-toplevel")
@@ -186,7 +186,7 @@ class Converter:
                     "[yellow]Esta instalación no es un repositorio Git válido.[/] "
                     "Actualiza manualmente desde el repositorio oficial."
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             remote = run_git("remote", "get-url", "origin")
@@ -201,22 +201,22 @@ class Converter:
                     "[bold red]Remoto no reconocido.[/] El actualizador solo acepta "
                     "el repositorio oficial miluxmil/Converter."
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             status = run_git("status", "--porcelain", "--untracked-files=normal")
             if status.returncode != 0:
                 self.ui.console.print("[red]No se pudo comprobar el estado del repositorio.[/]")
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
             if status.stdout.strip():
                 self.ui.console.print(Panel(
-                    "Hay cambios locales o archivos sin seguimiento. No se modificó nada.\\n"
+                    "Hay cambios locales o archivos sin seguimiento. No se modificó nada.\n"
                     "Guarda, confirma o respalda esos cambios y vuelve a intentar.",
                     title="ACTUALIZACIÓN CANCELADA",
                     border_style="yellow"
                 ))
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             branch_result = run_git("branch", "--show-current")
@@ -225,7 +225,7 @@ class Converter:
                 self.ui.console.print(
                     "[yellow]No se pudo identificar la rama actual (HEAD separado).[/]"
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             self.ui.console.print(
@@ -237,7 +237,7 @@ class Converter:
                     "[bold red]No se pudieron consultar las actualizaciones.[/] "
                     "Revisa tu conexión y converter.log."
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             ancestry = run_git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD")
@@ -248,24 +248,24 @@ class Converter:
                     title="ACTUALIZACIÓN NO SEGURA",
                     border_style="red"
                 ))
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             pending = run_git("rev-list", "--count", "HEAD..FETCH_HEAD")
             if pending.returncode != 0:
                 self.ui.console.print("[red]No se pudo calcular la actualización disponible.[/]")
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             count = int(pending.stdout.strip() or "0")
             if count == 0:
                 self.ui.console.print("[bold green]Converter ya está actualizado.[/]")
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             self.ui.console.print(Panel(
                 f"Se encontraron [bold cyan]{count}[/] actualización(es) "
-                f"en la rama [bold]{current_branch}[/].\\n"
+                f"en la rama [bold]{current_branch}[/].\n"
                 "No se sobrescribirán cambios locales.",
                 title="ACTUALIZACIÓN DISPONIBLE",
                 border_style="cyan"
@@ -275,7 +275,7 @@ class Converter:
                 default="n"
             ).lower() != "s":
                 self.ui.console.print("[yellow]Actualización cancelada.[/]")
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             merged = run_git("merge", "--ff-only", "FETCH_HEAD")
@@ -284,11 +284,11 @@ class Converter:
                     "[bold red]Git rechazó la actualización.[/] No se realizó un merge "
                     "forzado. Revisa el estado del repositorio."
                 )
-                input("\\nPresiona ENTER para continuar...")
+                input("\nPresiona ENTER para continuar...")
                 return
 
             self.ui.console.print(Panel(
-                "[bold green]✓ Converter se actualizó correctamente.[/]\\n"
+                "[bold green]✓ Converter se actualizó correctamente.[/]\n"
                 "Cierra y vuelve a iniciar la aplicación para cargar la nueva versión.",
                 title="ACTUALIZACIÓN COMPLETADA",
                 border_style="green"
@@ -297,7 +297,7 @@ class Converter:
             self.ui.console.print(
                 f"[bold red]Error durante la actualización:[/] {exc}"
             )
-        input("\\nPresiona ENTER para continuar...")
+        input("\nPresiona ENTER para continuar...")
 
     def _show_changelog(self, version):
         """Muestra el archivo de cambios tras actualizar."""
