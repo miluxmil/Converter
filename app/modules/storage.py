@@ -310,7 +310,7 @@ class StorageModule:
             results.append(("[yellow]Node/npm[/]", "No está disponible; se omitió."))
 
         self.ui.console.print(Panel(
-            "\\n".join(f"{name}: {message}" for name, message in results),
+            "\n".join(f"{name}: {message}" for name, message in results),
             title="Resultado de limpieza de cachés",
             border_style="cyan"
         ))
